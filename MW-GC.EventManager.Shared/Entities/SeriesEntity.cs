@@ -14,9 +14,10 @@ public class SeriesEntity : EntityBase
     public string Name { get; set; } = string.Empty;
 
     /// <summary>
-    /// The instant of the first Occurrence with the UTC offset it was entered in, the rule and the optional
-    /// end. Stored as one JSON value: Table Storage keeps a date only as UTC, and the offset is what the
-    /// calendar arithmetic runs at, so it must survive the round trip.
+    /// The start instant with the UTC offset it was entered in, the rule and the optional end. The start is
+    /// the anchor: the first Occurrence is the first rule date at or after it (ADR 0002). Stored as one JSON
+    /// value: Table Storage keeps a date only as UTC, and the offset is what the calendar arithmetic runs at,
+    /// so it must survive the round trip.
     /// </summary>
     public RecurrenceSeries Schedule { get; set; } = new(default, RecurrenceRule.Weekly());
 

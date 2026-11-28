@@ -159,7 +159,7 @@ public class LibraryHandlerTests
         Assert.AreEqual(rows, Rows(kind));
     }
 
-    // ---- Activity duplicate (its Comments are covered in CommentApiTests)
+    // ---- Activity duplicate (its Comments are covered in CommentCascadeTests)
 
     [TestMethod]
     public async Task DuplicateIs201WithANewIdACopyNameAndEqualButSeparateLists()
