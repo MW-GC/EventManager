@@ -79,11 +79,12 @@
         </div>
     </EditorLead>
     <EditorFields Context="edit">
-        <FluentTextArea @bind-Value="edit.Item.Description" Immediate="true" Label="Description" Style="width: 100%;" Rows="3" Placeholder="Brief description of the activity..." />
+        @* form="no-form" names no form, so Enter adds a line instead of saving: Fluent 4.x's text area clicks its form's submit button on Enter; remove when Fluent 5.x lands (#292). *@
+        <FluentTextArea @bind-Value="edit.Item.Description" Immediate="true" Label="Description" Style="width: 100%;" Rows="3" Placeholder="Brief description of the activity..." form="no-form" />
 
-        <FluentTextArea @bind-Value="edit.Item.Rules" Immediate="true" Label="Rules" Style="width: 100%;" Rows="4" Placeholder="Rules for this activity..." />
+        <FluentTextArea @bind-Value="edit.Item.Rules" Immediate="true" Label="Rules" Style="width: 100%;" Rows="4" Placeholder="Rules for this activity..." form="no-form" />
 
-        <FluentTextArea @bind-Value="edit.Item.SetupRequirements" Immediate="true" Label="Setup Requirements" Style="width: 100%;" Rows="3" Placeholder="What's needed to set up this activity..." />
+        <FluentTextArea @bind-Value="edit.Item.SetupRequirements" Immediate="true" Label="Setup Requirements" Style="width: 100%;" Rows="3" Placeholder="What's needed to set up this activity..." form="no-form" />
 
         @* #98: players and duration, each optional: empty is not set, so clearing one unsets it. The API's rules are
            checked first (PlayersDurationFields) and each message shows under its field, as the Game's does. *@
