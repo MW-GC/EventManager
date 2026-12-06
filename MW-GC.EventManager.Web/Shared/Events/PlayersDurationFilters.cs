@@ -1,13 +1,13 @@
-using System.Globalization;
+using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Web.Services;
-using MW_GC.EventManager.Web.Shared.Activities;
 
 namespace MW_GC.EventManager.Web.Shared.Events;
 
 /// <summary>
 /// The players tonight and longest duration Filters (#98) as the Filters panel shows them: the text typed into each
 /// box and the number it turns on. Empty is off. Text that is not a whole number from 1 to the limit of the matching
-/// Activity field shows the box's message and leaves that Filter off, so a bad value never filters.
+/// Activity field shows the box's message and leaves that Filter off, so a bad value never filters. Every Filter box
+/// reads its text through the one reader the Activity fields use (WholeNumberReader).
 /// </summary>
 public sealed class PlayersDurationFilters
 {
@@ -22,10 +22,10 @@ public sealed class PlayersDurationFilters
     }
 
     public static readonly Field PlayersTonight = new("filter-players-tonight", "Players tonight", "Players tonight", "e.g. 4",
-        PlayersDurationFields.MaxPlayerCount);
+        ActivityEntity.MaxPlayerCount);
 
     public static readonly Field LongestDuration = new("filter-longest-duration", "Longest duration (minutes)", "Longest duration", "e.g. 60",
-        PlayersDurationFields.MaxDurationMinutes);
+        ActivityEntity.MaxDurationMinutes);
 
     /// <summary>The two boxes, in the order the panel shows them.</summary>
     public static IReadOnlyList<Field> All { get; } = [PlayersTonight, LongestDuration];
@@ -49,21 +49,5 @@ public sealed class PlayersDurationFilters
     /// <summary>The typed text of both boxes, compared to tell unsaved changes: text that is not valid counts too.</summary>
     public IReadOnlyList<string> Texts => All.Select(f => _texts[f]).ToList();
 
-    private bool Read(Field field, out int? value) => ReadWholeNumber(_texts[field], field.Max, out value);
-
-    /// <summary>
-    /// True when <paramref name="text"/> is empty (value null) or a whole number from 1 to <paramref name="max"/>,
-    /// read as the Activity fields read it (PlayersDurationFields): trimmed, an optional sign, invariant digits. The
-    /// one reader of every Filter box (players tonight, longest duration, avoid recent).
-    /// </summary>
-    internal static bool ReadWholeNumber(string text, int max, out int? value)
-    {
-        value = null;
-        var trimmed = text.Trim();
-        if (trimmed.Length == 0) return true;
-        if (!int.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) return false;
-        if (number < 1 || number > max) return false;
-        value = number;
-        return true;
-    }
+    private bool Read(Field field, out int? value) => WholeNumberReader.TryReadInRange(_texts[field], field.Max, out value);
 }

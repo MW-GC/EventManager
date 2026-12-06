@@ -7,6 +7,7 @@ using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Web.Pages;
 using MW_GC.EventManager.Web.Services;
 using MW_GC.EventManager.Web.Shared.Events;
+using MW_GC.EventManager.Web.Shared.Library;
 using static MW_GC.EventManager.Web.Tests.PageActions;
 
 namespace MW_GC.EventManager.Web.Tests;
@@ -234,15 +235,18 @@ public sealed class AvoidRecentFilterBoxTests : IDisposable
         Assert.AreEqual(Message, Assert.ContainsSingle(page.Find("#filter-avoid-recent-message").Alerts()));
     }
 
+    // The one module every message holder links through (MessageHolderLinks); the players and duration boxes in the
+    // same panel link theirs there too, so only this box's own id is counted.
     [TestMethod]
     public async Task TheBox_LinksItsMessageIntoTheFieldsShadowRoot()
     {
-        var module = harness.JSInterop.SetupModule(AvoidRecentFilterBox.Module);
+        var module = harness.JSInterop.SetupModule(MessageHolderLinks.Module);
 
         var page = await OpenCreate();
 
         page.WaitForAssertion(() => Assert.AreSequenceEqual(new[] { "filter-avoid-recent-message" },
-            module.Invocations["link"].Select(i => (string)i.Arguments[0]!).ToArray()));
+            module.Invocations["link"].Select(i => (string)i.Arguments[0]!)
+                .Where(id => !PlayersDurationFilters.All.Any(f => f.MessageId == id)).ToArray()));
         Assert.AreEqual("filter-avoid-recent-message", Box(page).GetAttribute("aria-describedby"));
     }
 

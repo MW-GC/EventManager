@@ -7,19 +7,11 @@ namespace MW_GC.EventManager.Web.Shared.Activities;
 /// <summary>
 /// The players and duration fields of the Activities editor (#98) for one item in the form: the text typed into
 /// each, read as the API reads it (empty is not set, so clearing a field unsets it), and the API's own rules and
-/// messages (ActivityValidator), checked before anything is sent. A test compares these rules with the API's.
+/// messages (ActivityValidator), checked before anything is sent. The limits and the minimum-above-maximum message
+/// are Shared's (ActivityEntity), which the API reads too. A test compares these rules with the API's.
 /// </summary>
 public sealed class PlayersDurationFields
 {
-    /// <summary>The API's ActivityValidator.MaxPlayerCount.</summary>
-    public const int MaxPlayerCount = 99;
-
-    /// <summary>The API's ActivityValidator.MaxDurationMinutes.</summary>
-    public const int MaxDurationMinutes = 1440;
-
-    /// <summary>The API's ActivityValidator.MinAboveMaxMessage.</summary>
-    public const string MinAboveMaxMessage = "Minimum players cannot be more than maximum players.";
-
     /// <summary>One field: its key (the item's property), its label, which is also its accessible name, and its limit.</summary>
     public sealed record Field(LibraryField Key, string Label, string Placeholder, int Max,
         Func<ActivityEntity, int?> Get, Action<ActivityEntity, int?> Set)
@@ -32,13 +24,13 @@ public sealed class PlayersDurationFields
     }
 
     public static readonly Field MinPlayers = new(new(nameof(ActivityEntity.MinPlayers)), "Minimum players", "e.g. 2",
-        MaxPlayerCount, a => a.MinPlayers, (a, v) => a.MinPlayers = v);
+        ActivityEntity.MaxPlayerCount, a => a.MinPlayers, (a, v) => a.MinPlayers = v);
 
     public static readonly Field MaxPlayers = new(new(nameof(ActivityEntity.MaxPlayers)), "Maximum players", "e.g. 6",
-        MaxPlayerCount, a => a.MaxPlayers, (a, v) => a.MaxPlayers = v);
+        ActivityEntity.MaxPlayerCount, a => a.MaxPlayers, (a, v) => a.MaxPlayers = v);
 
     public static readonly Field Duration = new(new(nameof(ActivityEntity.DurationMinutes)), "Duration in minutes", "e.g. 45",
-        MaxDurationMinutes, a => a.DurationMinutes, (a, v) => a.DurationMinutes = v);
+        ActivityEntity.MaxDurationMinutes, a => a.DurationMinutes, (a, v) => a.DurationMinutes = v);
 
     /// <summary>The three fields, in the order the form shows them.</summary>
     public static IReadOnlyList<Field> All { get; } = [MinPlayers, MaxPlayers, Duration];
@@ -65,13 +57,13 @@ public sealed class PlayersDurationFields
     public void Type(Field field, string? text)
     {
         _texts[field] = text ?? string.Empty;
-        if (TryRead(_texts[field], out var value)) field.Set(Item, value);
+        if (WholeNumberReader.TryRead(_texts[field], out var value)) field.Set(Item, value);
     }
 
     /// <summary>The fields whose text is not a whole number, by label; null when every field reads.</summary>
     public string? Unreadable()
     {
-        var unreadable = All.Where(f => !TryRead(_texts[f], out _)).Select(f => f.Label).ToList();
+        var unreadable = All.Where(f => !WholeNumberReader.TryRead(_texts[f], out _)).Select(f => f.Label).ToList();
         return unreadable.Count == 0 ? null : string.Join(", ", unreadable);
     }
 
@@ -84,22 +76,12 @@ public sealed class PlayersDurationFields
         var failed = false;
         foreach (var field in All)
         {
-            if (!TryRead(_texts[field], out var value) || value is < 1 || value > field.Max)
+            if (!WholeNumberReader.TryReadInRange(_texts[field], field.Max, out _))
             {
                 failed = true;
                 yield return new LibraryFieldError(field.Key, field.Message);
             }
         }
-        if (!failed && Item.MinPlayers > Item.MaxPlayers) yield return new LibraryFieldError(MinPlayers.Key, MinAboveMaxMessage);
-    }
-
-    private static bool TryRead(string text, out int? value)
-    {
-        value = null;
-        var trimmed = text.Trim();
-        if (trimmed.Length == 0) return true;
-        if (!int.TryParse(trimmed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)) return false;
-        value = number;
-        return true;
+        if (!failed && Item.MinPlayers > Item.MaxPlayers) yield return new LibraryFieldError(MinPlayers.Key, ActivityEntity.MinAboveMaxMessage);
     }
 }

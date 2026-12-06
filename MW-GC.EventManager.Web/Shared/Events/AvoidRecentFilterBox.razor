@@ -1,9 +1,8 @@
 @* The avoid-recent Filter of the Filters panel (#95): a switch and a box for N, drawn as the players tonight and
    longest duration boxes are (PlayersDurationFilterBoxes): a labelled text field with its message right under it,
-   named in aria-describedby and linked into the field's shadow root. The state lives in Filter, which the dialog
-   owns; every change is handed back through Changed. *@
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+   named in aria-describedby and linked into the field's shadow root (MessageHolderLinks). The state lives in
+   Filter, which the dialog owns; every change is handed back through Changed. *@
+@inherits MessageHolderLinks
 
 @{ var message = Filter.Message; }
 <FluentGrid Spacing="3">
@@ -30,10 +29,6 @@
 </FluentGrid>
 
 @code {
-    /// <summary>This component's collocated module, which hands on the Library fields' link (its own path, so its
-    /// calls are told apart from the players and duration boxes').</summary>
-    public const string Module = "./Shared/Events/AvoidRecentFilterBox.razor.js";
-
     private static readonly PlayersDurationFilters.Field Box = AvoidRecentFilter.Box;
 
     // The switch and the box, kept by the dialog so they reset with every opening.
@@ -41,7 +36,7 @@
     // The switch or the box changed and Filter already holds it: the dialog works the recent Activities out again.
     [Parameter] public EventCallback Changed { get; set; }
 
-    private IJSObjectReference? _module;
+    protected override IEnumerable<string> HolderIds => [Box.MessageId];
 
     private Task Switch(bool on)
     {
@@ -53,26 +48,5 @@
     {
         Filter.Type(text);
         return Changed.InvokeAsync();
-    }
-
-    // The link is a nicety for assistive technology: a missing JS runtime never fails the panel.
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        try
-        {
-            _module = await JS.InvokeAsync<IJSObjectReference>("import", Module);
-            await _module.InvokeVoidAsync("link", Box.MessageId);
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
-        {
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_module is null) return;
-        try { await _module.DisposeAsync(); }
-        catch (JSDisconnectedException) { }
     }
 }

@@ -15,7 +15,7 @@ public sealed record RepeatOption<T>(T Value, string Name);
 public sealed class RepeatChoice
 {
     /// <summary>The API's own wording for an end that is not after the start (SeriesValidator.EndMessage).</summary>
-    public const string EndMessage = "End must be after the start.";
+    public const string EndMessage = RecurrenceSeries.EndMessage;
 
     /// <summary>The rules offered, Weekly first, in the words the admin reads. Not daily, not custom.</summary>
     public static IReadOnlyList<RepeatOption<RecurrenceKind>> Rules { get; } =

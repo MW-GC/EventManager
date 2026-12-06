@@ -3,6 +3,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Web.Pages;
+using MW_GC.EventManager.Web.Shared.Events;
 using MW_GC.EventManager.Web.Shared.Library;
 using static MW_GC.EventManager.Web.Tests.PageActions;
 
@@ -160,19 +161,22 @@ public sealed class PlayersDurationFilterBoxesTests : IDisposable
         Assert.AreEqual(message, Assert.ContainsSingle(holder.Alerts()));
     }
 
-    // Each message is linked into its field's shadow root by the module the Activities editor uses.
+    // Each message is linked into its field's shadow root by the module the Activities editor uses (MessageHolderLinks).
+    // The avoid-recent box in the same panel links its own holder there too, so only these two boxes' ids are counted.
     [TestMethod]
     public async Task TheBoxes_LinkTheirMessagesIntoTheFieldsShadowRoots()
     {
-        var module = harness.JSInterop.SetupModule(LibraryFieldMessage.Module);
+        var module = harness.JSInterop.SetupModule(MessageHolderLinks.Module);
 
         var page = await OpenCreate();
 
         page.WaitForAssertion(() => CollectionAssert.AreEquivalent(
-            new[] { "filter-players-tonight-message", "filter-longest-duration-message" },
-            module.Invocations["link"].Select(i => (string)i.Arguments[0]!).ToList()));
+            new[] { "filter-players-tonight-message", "filter-longest-duration-message" }, Linked(module)));
         var named = new[] { Players, Duration }.Select(b => Box(page, b).GetAttribute("aria-describedby")).ToList();
-        CollectionAssert.AreEquivalent(named, module.Invocations["link"].Select(i => (string)i.Arguments[0]!).ToList());
+        CollectionAssert.AreEquivalent(named, Linked(module));
+
+        static List<string> Linked(BunitJSModuleInterop module) => module.Invocations["link"].Select(i => (string)i.Arguments[0]!)
+            .Where(id => id != AvoidRecentFilter.Box.MessageId).ToList();
     }
 
     [TestMethod]

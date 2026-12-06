@@ -2,9 +2,8 @@
    name rule and a page's own Rules (LibraryRulesValidator) both show their messages through it. The messages sit
    in an element with the field's MessageId, which the field names in aria-describedby (LibraryEdit.FieldAttributes).
    A Fluent text field copies that attribute into its shadow root, where the id cannot be found, so once drawn this
-   also links the field's inner input to the messages through the collocated module (#196.2). *@
-@implements IAsyncDisposable
-@inject IJSRuntime JS
+   also links the field's inner input to the messages through the collocated module (#196.2, MessageHolderLinks). *@
+@inherits MessageHolderLinks
 
 <div id="@Field.MessageId">
     @if (_context is not null)
@@ -17,16 +16,14 @@
 </div>
 
 @code {
-    /// <summary>The module's path, as the app serves its collocated script.</summary>
-    public const string Module = "./Shared/Library/LibraryFieldMessage.razor.js";
-
     [CascadingParameter] private EditContext? CurrentEditContext { get; set; }
 
     /// <summary>The field whose messages this shows, the same key the field's rule and attributes use.</summary>
     [Parameter, EditorRequired] public LibraryField Field { get; set; } = default!;
 
     private EditContext? _context;
-    private IJSObjectReference? _module;
+
+    protected override IEnumerable<string> HolderIds => [Field.MessageId];
 
     protected override void OnParametersSet()
     {
@@ -38,20 +35,6 @@
         _context.OnValidationStateChanged += StateChanged;
     }
 
-    // The link is a nicety for assistive technology, as focus return is: a missing JS runtime never fails the form.
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        try
-        {
-            _module = await JS.InvokeAsync<IJSObjectReference>("import", Module);
-            await _module.InvokeVoidAsync("link", Field.MessageId);
-        }
-        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
-        {
-        }
-    }
-
     private void StateChanged(object? sender, ValidationStateChangedEventArgs e) => StateHasChanged();
 
     private void Detach()
@@ -59,11 +42,9 @@
         if (_context is not null) _context.OnValidationStateChanged -= StateChanged;
     }
 
-    public async ValueTask DisposeAsync()
+    public override ValueTask DisposeAsync()
     {
         Detach();
-        if (_module is null) return;
-        try { await _module.DisposeAsync(); }
-        catch (JSDisconnectedException) { }
+        return base.DisposeAsync();
     }
 }
