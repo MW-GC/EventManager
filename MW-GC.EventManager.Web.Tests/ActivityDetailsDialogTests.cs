@@ -11,7 +11,7 @@ namespace MW_GC.EventManager.Web.Tests;
 
 // The Activity details dialog on the Activities page as a whole: its tags, how its Comments are named, what a
 // delete of a Comment answered with 204 does, and the one Events read it shares between its Performance and Comments
-// panels (#179, #186). The panels on their own are covered in CommentsPanelTests and ActivityPerformancePanelTests.
+// panels (#179, #186). The panels on their own are covered in CommentsPanel*Tests and ActivityPerformancePanelTests.
 [TestClass]
 public sealed class ActivityDetailsDialogTests : IDisposable
 {

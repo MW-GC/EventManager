@@ -212,8 +212,8 @@ public sealed class EventsPageWiringTests : IDisposable
     }
 
     // EventEditDialog ActionError: a save that fails after its dialog was closed shows in the page's dismissable
-    // error bar. While a save runs no page event closes the dialog (Cancel and Escape wait), so the test closes it
-    // through the dialog's own close method, as an EventCallback on the dialog (which renders it after), as
+    // error bar. While a save runs no page event closes the dialog (Cancel and Escape wait), so the test closes it by
+    // running the dialog's own close method through an EventCallback on the dialog, which renders it after, as
     // DialogSafetyTests does.
     [TestMethod]
     public async Task AnEditSaveFailingAfterItsDialogClosed_ShowsInThePagesErrorBar()
@@ -225,7 +225,7 @@ public sealed class EventsPageWiringTests : IDisposable
         var save = page.FormDialog().Button("Update Event").ClickAsync(new());
         page.WaitForAssertion(() => Assert.IsTrue(page.FormDialog().Button("Cancel").IsBusy()));
         var edit = page.FindComponent<EventEditDialog>().Instance;
-        await page.InvokeAsync(() => EventCallback.Factory.Create(edit, edit.CloseCustomize).InvokeAsync());
+        await CloseDialog(page, edit, edit.CloseCustomize);
 
         gate.SetResult();
         await save;
@@ -244,7 +244,7 @@ public sealed class EventsPageWiringTests : IDisposable
         var select = Card(page, "Stock").Button("Select Winner").ClickAsync(new());
         page.WaitForAssertion(() => Assert.IsTrue(page.FormDialog().Button("Close").IsBusy()));
         var details = page.FindComponent<EventDetailsDialog>().Instance;
-        await page.InvokeAsync(() => EventCallback.Factory.Create(details, details.CloseDetails).InvokeAsync());
+        await CloseDialog(page, details, details.CloseDetails);
 
         gate.SetResult();
         await select;

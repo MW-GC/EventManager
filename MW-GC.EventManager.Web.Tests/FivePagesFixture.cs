@@ -1,4 +1,3 @@
-using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
 using MW_GC.EventManager.Shared.Entities;
@@ -7,10 +6,10 @@ using static MW_GC.EventManager.Web.Tests.PageActions;
 
 namespace MW_GC.EventManager.Web.Tests;
 
-// Issue #54 on all five pages, rendered with bUnit against a stub API: the library and Event every page shows, and
-// how a test opens a page or one of its dialogs. Shared by AccessibleNamesTests (names, toggles, headings, tags)
-// and FocusReturnTests (every dialog returns focus to its opener).
-public abstract class AccessibleNamesFixture : IDisposable
+// The five pages of #54 (Events, Games, Activities, Themes, Holidays), rendered with bUnit against a stub API: the
+// small library and the one Event every page shows, and how a test opens a page or one of its dialogs. A base for
+// tests that check the same thing across every page and dialog.
+public abstract class FivePagesFixture : IDisposable
 {
     internal readonly StubApiHandler api = new();
     internal readonly PageHarness harness;
@@ -22,7 +21,7 @@ public abstract class AccessibleNamesFixture : IDisposable
     protected readonly ActivityEntity plain;
     protected readonly EventEntity night;
 
-    protected AccessibleNamesFixture()
+    protected FivePagesFixture()
     {
         tagged = new ActivityEntity { Name = "Tagged", GameId = alpha.Id, ThemeIds = [spooky.Id], HolidayIds = [halloween.Id] };
         plain = new ActivityEntity { Name = "Plain", GameId = beta.Id };
@@ -85,9 +84,4 @@ public abstract class AccessibleNamesFixture : IDisposable
         Assert.IsTrue(page.HasFormDialog());
         return page;
     }
-
-    protected static IElement Row(IRenderedComponent<IComponent> page, string item) =>
-        page.FindAll("tbody tr.fluent-data-grid-row")
-            .Where(r => r.Closest("fluent-dialog") is null)
-            .Single(r => r.TextContent.Contains(item));
 }

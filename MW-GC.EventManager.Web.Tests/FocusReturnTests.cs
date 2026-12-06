@@ -4,14 +4,15 @@ using Microsoft.FluentUI.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Web.Services;
+using static MW_GC.EventManager.Web.Tests.PageActions;
 
 namespace MW_GC.EventManager.Web.Tests;
 
 // Issue #54: every dialog on the five pages returns focus to its opener (through FocusReturn's emFocus.remember /
 // emFocus.restore), whether it closes by its button, by a dismiss, after a discard, a delete or a save. The page
-// and its dialogs are opened through AccessibleNamesFixture.
+// and its dialogs are opened through FivePagesFixture.
 [TestClass]
-public sealed class FocusReturnTests : AccessibleNamesFixture
+public sealed class FocusReturnTests : FivePagesFixture
 {
     [TestMethod]
     [DataRow("events-create", "add", "Cancel")]

@@ -171,9 +171,9 @@ public sealed class DialogSafetyTests : DialogSafetyFixture
     // ---- A late save leaves a newer dialog alone ------------------------------------------------
     // While a save runs the page itself never lets its dialog close (Cancel is disabled and guarded, overlay
     // click and Escape do nothing), so no page event can close it then. These two tests close it through the
-    // page's own close method anyway, to prove the save's dialog token on its own. The Library page's CloseForm is
-    // internal for this (#196.7), called as an event handler would be. What the newer dialog holds is read through
-    // the page: its fields, and where its own save goes.
+    // dialog's own close method anyway (PageActions.CloseDialog), to prove the save's dialog token on its own: the
+    // Library page's CloseForm (#196.7) and the Events edit dialog's CloseCustomize (#263). What the newer dialog
+    // holds is read through the page: its fields, and where its own save goes.
 
     [TestMethod]
     public async Task SaveFinishingAfterCancelAndReopen_DoesNotCloseOrResetTheNewerDialog()
@@ -190,7 +190,7 @@ public sealed class DialogSafetyTests : DialogSafetyFixture
         page.WaitForAssertion(() => Assert.IsTrue(page.FormDialog().Button("Cancel").IsBusy()));
 
         var library = page.FindComponent<LibraryPage<GameEntity>>().Instance;
-        await page.InvokeAsync(() => EventCallback.Factory.Create(library, library.CloseForm).InvokeAsync());
+        await CloseDialog(page, library, library.CloseForm);
         Assert.IsFalse(page.HasFormDialog());
         await RowButton(page, "Brawl", "Edit").ClickAsync(new());
         await TextField(page).ChangeAsync(new ChangeEventArgs { Value = "Brawl typed" });
@@ -226,10 +226,8 @@ public sealed class DialogSafetyTests : DialogSafetyFixture
         // The click may still be queued behind other renderer work, so wait for the save's render.
         page.WaitForAssertion(() => Assert.IsTrue(page.FormDialog().Button("Cancel").IsBusy()));
 
-        // No page event can close the dialog during a save, so its own close runs as an event handler would: through
-        // an EventCallback on the dialog, which renders it after.
         var edit = page.FindComponent<EventEditDialog>().Instance;
-        await page.InvokeAsync(() => EventCallback.Factory.Create(edit, edit.CloseCustomize).InvokeAsync());
+        await CloseDialog(page, edit, edit.CloseCustomize);
         Assert.IsFalse(page.HasFormDialog());
         await RowButton(page, "Party", "Edit").ClickAsync(new());
         await EventName(page).ChangeAsync(new ChangeEventArgs { Value = "Party typed" });

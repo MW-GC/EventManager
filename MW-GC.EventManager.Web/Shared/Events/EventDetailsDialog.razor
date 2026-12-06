@@ -321,6 +321,7 @@
     // The Close button closes at once without asking, but never while Select Winner, a metrics save or a
     // Comment request runs.
     private void CancelDetails() { if (!Busy) CloseDetails(); }
+    // Internal so a test can close the dialog while a save runs, which no page event can do (EventsPageWiringTests).
     internal void CloseDetails() { _detailEvent = null; _commentsPanel = null; _details.Close(); _ = Focus.RestoreAsync(); }
     // Overlay click or Escape: unsaved Comment text or unsaved Event metrics ask first.
     private void DismissDetails() =>
