@@ -1,20 +1,10 @@
 namespace MW_GC.EventManager.Api.Tests;
 
-/// <summary>Reading the optional <c>EM_API_URL</c> of the Azurite tests (#169), and the local-Azurite guard (#194).</summary>
+/// <summary>The local-Azurite guard of the Azurite tests (#194).</summary>
 [TestClass]
 public class AzuriteSupportTests
 {
     private const string Key = "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==";
-
-    [TestMethod]
-    [DataRow(null, null)]
-    [DataRow("", null)]
-    [DataRow("   \t ", null)]
-    [DataRow(" http://127.0.0.1:7081/api/ ", "http://127.0.0.1:7081/api")]
-    public void ABlankApiUrlCountsAsUnset(string? value, string? expected)
-    {
-        Assert.AreEqual(expected, AzuriteSupport.ApiUrlFrom(value));
-    }
 
     [TestMethod]
     [DataRow("UseDevelopmentStorage=true")]

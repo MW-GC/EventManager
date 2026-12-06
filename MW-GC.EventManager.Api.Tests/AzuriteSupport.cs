@@ -4,22 +4,16 @@ using Azure.Data.Tables;
 namespace MW_GC.EventManager.Api.Tests;
 
 /// <summary>
-/// The two environment variables of the tests that run against real Table Storage (Azurite), and the
-/// guard that keeps them on local Azurite. Both variables are optional, so <c>dotnet test</c> on the
-/// solution needs no emulator: without <see cref="ConnectionVariable"/> those tests are reported as
-/// skipped (inconclusive). They write and delete rows, so they also skip, before anything is
-/// contacted, when the connection string does not point at local Azurite (<see cref="IsLocalAzurite"/>).
+/// The environment variable of the tests that run against real Table Storage (Azurite), and the guard
+/// that keeps them on local Azurite. The variable is optional, so <c>dotnet test</c> on the solution
+/// needs no emulator: without <see cref="ConnectionVariable"/> those tests are reported as skipped
+/// (inconclusive). They write and delete rows, so they also skip, before anything is contacted, when
+/// the connection string does not point at local Azurite (<see cref="IsLocalAzurite"/>).
 /// </summary>
 internal static class AzuriteSupport
 {
     /// <summary>The Azurite connection string; when unset (or blank) the Azurite tests skip.</summary>
     public const string ConnectionVariable = "EM_AZURITE_CONNECTION";
-
-    /// <summary>
-    /// The base address of a running API on the same Azurite, ending in <c>/api</c>; when unset (or
-    /// blank) the checks through it are left out.
-    /// </summary>
-    public const string ApiUrlVariable = "EM_API_URL";
 
     /// <summary>
     /// The Azurite connection string, or marks the calling test inconclusive (skipped) when it is unset
@@ -73,13 +67,6 @@ internal static class AzuriteSupport
     private static bool IsLoopback(string host) =>
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
         || (IPAddress.TryParse(host.Trim('[', ']'), out var address) && IPAddress.IsLoopback(address));
-
-    /// <summary>The running API's base address from <see cref="ApiUrlVariable"/>, or null when it is not set.</summary>
-    public static string? ApiUrl() => ApiUrlFrom(Environment.GetEnvironmentVariable(ApiUrlVariable));
-
-    /// <summary>A blank value counts as unset; otherwise the value trimmed, without a trailing slash.</summary>
-    public static string? ApiUrlFrom(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim().TrimEnd('/');
 
     /// <summary>
     /// One flow line of an Azurite test, with what was expected and what storage gave, written to the

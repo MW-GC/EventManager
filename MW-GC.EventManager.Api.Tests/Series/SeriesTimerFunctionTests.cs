@@ -49,11 +49,41 @@ public sealed class SeriesTimerFunctionTests
     {
         var h = new SeriesHarness();
         var (id, _, _) = await h.CreateAsync();
-        var function = new SeriesTimerFunctions(Extender(h)) { Clock = new FixedClock(At("2027-03-12T12:00:00-05:00")) };
+        var function = new SeriesTimerFunctions(Extender(h), new ListLogger<SeriesTimerFunctions>()) { Clock = new FixedClock(At("2027-03-12T12:00:00-05:00")) };
 
         await function.Run(new TimerInfo(), default);
 
         Assert.AreEqual("2027-05-06T19:00:00-05:00", Dates(await h.OccurrencesAsync(id)).Last());
         Assert.HasCount(10, await h.OccurrencesAsync(id));
+    }
+
+    [TestMethod]
+    public async Task A_past_due_run_logs_that_it_is_past_due_at_Information()
+    {
+        var h = new SeriesHarness();
+        var (id, _, _) = await h.CreateAsync();
+        var log = new ListLogger<SeriesTimerFunctions>();
+        var function = new SeriesTimerFunctions(Extender(h), log) { Clock = new FixedClock(At("2027-03-12T12:00:00-05:00")) };
+
+        // The host was down at 04:00 and runs the missed one when it starts.
+        await function.Run(new TimerInfo { IsPastDue = true }, default);
+
+        var entry = Assert.ContainsSingle(log.Entries);
+        Assert.AreEqual(Microsoft.Extensions.Logging.LogLevel.Information, entry.Level);
+        Assert.AreEqual("ExtendSeries timer run is past due (the host was not running at the scheduled time); running once now.", entry.Message);
+        Assert.HasCount(10, await h.OccurrencesAsync(id), "a past-due run still extends every Series");
+    }
+
+    [TestMethod]
+    public async Task An_on_time_run_logs_nothing_about_being_past_due()
+    {
+        var h = new SeriesHarness();
+        await h.CreateAsync();
+        var log = new ListLogger<SeriesTimerFunctions>();
+        var function = new SeriesTimerFunctions(Extender(h), log) { Clock = new FixedClock(At("2027-03-12T12:00:00-05:00")) };
+
+        await function.Run(new TimerInfo { IsPastDue = false }, default);
+
+        Assert.IsEmpty(log.Entries);
     }
 }

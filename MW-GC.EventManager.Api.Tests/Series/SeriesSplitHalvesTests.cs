@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using MW_GC.EventManager.API.Functions;
 using static MW_GC.EventManager.Api.Tests.Series.SeriesHarness;
 using static MW_GC.EventManager.Api.Tests.Series.SeriesTestSupport;
 
@@ -15,7 +16,6 @@ public sealed class SeriesSplitHalvesTests
 {
     private const string All = "?scope=all";
     private const string StoredEnd = "2027-03-25T18:59:59-05:00";
-    private const string SplitEndMessage = "This Series was split by a this and following edit, so its end cannot be removed or moved later. Send its stored end, or edit the Series that follows it.";
     private const string SplitDayMessage = "This Series was split by a this and following edit, so it cannot make an Occurrence on or after the day the Series that follows it starts. Send an earlier end, or edit the Series that follows it.";
     private const string SplitStartMessage = "This Series was started by a this and following edit, so its start cannot move before the Occurrence it was split at (or its stored start, if that is earlier). Edit the Series before it instead.";
 
@@ -159,7 +159,7 @@ public sealed class SeriesSplitHalvesTests
     {
         var (old, _) = await SplitAsync();
 
-        await AssertRefusedAsync(old, Body(end: "2027-03-25T19:00:00-05:00"), SplitEndMessage);
+        await AssertRefusedAsync(old, Body(end: "2027-03-25T19:00:00-05:00"), SeriesFunctions.SplitEndMessage);
     }
 
     [TestMethod]
@@ -169,6 +169,6 @@ public sealed class SeriesSplitHalvesTests
         await h.EditAsync(old, Body(name: "Early night", end: StoredEnd), All);
         Assert.AreEqual(At("2027-03-25T19:00:00-05:00"), (await h.SeriesAsync(old))!.SplitAt);
 
-        await AssertRefusedAsync(old, Body(name: "Early night", end: "2027-12-31T00:00:00-05:00"), SplitEndMessage);
+        await AssertRefusedAsync(old, Body(name: "Early night", end: "2027-12-31T00:00:00-05:00"), SeriesFunctions.SplitEndMessage);
     }
 }

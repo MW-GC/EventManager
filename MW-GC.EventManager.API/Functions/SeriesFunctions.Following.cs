@@ -38,9 +38,9 @@ internal sealed partial class SeriesFunctions
         if (from <= existing.Schedule.First) return new BadRequestObjectResult(FollowingFirstMessage);
 
         var occurrences = await _occurrences.OfSeriesAsync(existing.Id, ct);
-        var before = Keys(occurrences).Where(k => k < from).ToList();
+        var before = SeriesOccurrences.Keys(occurrences).Where(k => k < from).ToList();
         if (before.Count > 0 && edited.Schedule.First <= before.Max()) return new BadRequestObjectResult(FollowingStartMessage);
-        Plan(edited, now);
+        EnsureGeneratable(edited, now);
 
         if (!repeat)
         {
@@ -81,7 +81,7 @@ internal sealed partial class SeriesFunctions
 
         // An Occurrence cancelled while this ran recorded its key on the old Series; it is held here and
         // recorded on the new one too, so neither Series makes it again.
-        var done = await _occurrences.ReconcileAsync(edited, moving, Keys(staying), now, ct);
+        var done = await _occurrences.ReconcileAsync(edited, moving, SeriesOccurrences.Keys(staying), now, ct);
         edited = await KeepHeldAsync(edited, done, ct);
         SetETag(req, existing);
         return new OkObjectResult(new SeriesChange

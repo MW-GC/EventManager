@@ -71,10 +71,9 @@ internal sealed class EventFunctions
         entity.Modified = false;
         if (EventValidator.Validate(entity) is { } error) return new BadRequestObjectResult(error);
 
-        var hasKey = req.Headers.TryGetValue("Idempotency-Key", out var keys);
         var createId = Guid.NewGuid();
-        if (hasKey && (keys.Count != 1 || !Guid.TryParseExact(keys[0], "D", out createId) || createId == Guid.Empty))
-            return new BadRequestObjectResult("Idempotency-Key must be a non-empty GUID in D format.");
+        if (IdempotencyKey.IsSent(req) && !IdempotencyKey.TryRead(req, out createId))
+            return new BadRequestObjectResult(IdempotencyKey.Message);
 
         entity.Id = createId;
         entity.NormalizeWinner();

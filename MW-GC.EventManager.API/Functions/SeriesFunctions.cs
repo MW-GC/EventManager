@@ -23,7 +23,6 @@ namespace MW_GC.EventManager.API.Functions;
 /// </summary>
 internal sealed partial class SeriesFunctions
 {
-    public const string IdempotencyKeyMessage = "Idempotency-Key must be a non-empty GUID in D format.";
     public const string ReplayConflictMessage = "This create key already exists with different details. Reload the Series list and edit the saved Series; do not start another create to retry this save.";
     public const string EditScopeMessage = "Scope must be all or following. Edit one Occurrence through PUT /api/events/{id}.";
     public const string CancelScopeMessage = "Scope must be all. Cancel one Occurrence through DELETE /api/events/{id}.";
@@ -32,28 +31,22 @@ internal sealed partial class SeriesFunctions
     public const string SplitDayMessage = "This Series was split by a this and following edit, so it cannot make an Occurrence on or after the day the Series that follows it starts. Send an earlier end, or edit the Series that follows it.";
     public const string SplitStartMessage = "This Series was started by a this and following edit, so its start cannot move before the Occurrence it was split at (or its stored start, if that is earlier). Edit the Series before it instead.";
 
-    /// <summary>
-    /// How many times a Series edit that names no version (no <c>If-Match</c>, or <c>*</c>) reads the Series again
-    /// and redoes itself when another write changed the Series between its read and its write.
-    /// </summary>
-    private const int Attempts = 5;
-
     private readonly TableStore<SeriesEntity> _store;
     private readonly TableStore<EventEntity> _events;
     private readonly SeriesOccurrences _occurrences;
     private readonly CrudHandler<SeriesEntity> _crud;
     private readonly ILogger<SeriesFunctions> _logger;
 
+    /// <param name="occurrences">The registered Occurrence service (<c>Program.cs</c>), the one the daily run uses.</param>
     public SeriesFunctions(
         TableStore<SeriesEntity> store,
         TableStore<EventEntity> events,
-        TableStore<CommentEntity> comments,
-        TableStore<EventMetricsEntity> metrics,
+        SeriesOccurrences occurrences,
         ILogger<SeriesFunctions> logger)
     {
         _store = store;
         _events = events;
-        _occurrences = new SeriesOccurrences(events, comments, metrics);
+        _occurrences = occurrences;
         _crud = new CrudHandler<SeriesEntity>(store, logger, "series", CrudHandler<SeriesEntity>.Sync(SeriesValidator.Validate));
         _logger = logger;
     }
@@ -85,17 +78,19 @@ internal sealed partial class SeriesFunctions
         if (!body.Ok) return body.Error;
         var series = body.Value;
         if (SeriesValidator.Validate(series) is { } error) return new BadRequestObjectResult(error);
-        if (!req.Headers.TryGetValue("Idempotency-Key", out var keys)
-            || keys.Count != 1 || !Guid.TryParseExact(keys[0], "D", out var id) || id == Guid.Empty)
-            return new BadRequestObjectResult(IdempotencyKeyMessage);
+        if (!IdempotencyKey.TryRead(req, out var id)) return new BadRequestObjectResult(IdempotencyKey.Message);
 
         series.Id = id;
         series.Skipped = [];
         series.SplitAt = null;
         series.SplitFrom = null;
         var now = Clock.GetUtcNow();
-        Plan(series, now);
+        EnsureGeneratable(series, now);
         var isNew = await _store.TryAddAsync(series, ct);
+        // Occurrences are read before the stored Series, as the daily run reads them: a cancel records the key on
+        // the Series and then deletes the row, so a cancel in flight is either in Skipped or still in kept, and a
+        // repeated create never makes it again.
+        var kept = SeriesOccurrences.Keys(await _occurrences.OfSeriesAsync(id, ct));
         if (!isNew)
         {
             var stored = await _store.GetAsync(id, ct);
@@ -103,7 +98,6 @@ internal sealed partial class SeriesFunctions
             series = stored;
         }
 
-        var kept = Keys(await _occurrences.OfSeriesAsync(id, ct));
         var done = await _occurrences.ReconcileAsync(series, [], kept, now, ct);
         var change = new SeriesChange { Series = series, Created = done.Created };
         SetETag(req, series);
@@ -140,7 +134,7 @@ internal sealed partial class SeriesFunctions
                 ? await EditAllAsync(req, existing, edited, pinned, now, ct)
                 : await EditFollowingAsync(req, existing, edited, pinned, now, ct);
             if (result is not null) return result;
-            if (attempt == Attempts) return EntityResults.Conflict();
+            if (attempt == SeriesOccurrences.Attempts) return EntityResults.Conflict();
             existing = await _store.GetAsync(id, ct);
             if (existing is null) return new NotFoundResult();
         }
@@ -172,7 +166,7 @@ internal sealed partial class SeriesFunctions
     {
         if ((EndRule(existing, edited) ?? StartRule(existing, edited) ?? await SplitDayRuleAsync(existing, edited, now, ct)) is { } refused)
             return new BadRequestObjectResult(refused);
-        Plan(edited, now);
+        EnsureGeneratable(edited, now);
         var occurrences = await _occurrences.OfSeriesAsync(existing.Id, ct);
         var rewritable = await RewritableAsync(now, ct);
         var candidates = occurrences.Where(rewritable).ToList();
@@ -186,7 +180,7 @@ internal sealed partial class SeriesFunctions
         if (outcome == UpdateOutcome.Conflict && pinned is null) return null;
         if (outcome != UpdateOutcome.Updated) return Refused(outcome);
 
-        var done = await _occurrences.ReconcileAsync(edited, candidates, Keys(staying), now, ct);
+        var done = await _occurrences.ReconcileAsync(edited, candidates, SeriesOccurrences.Keys(staying), now, ct);
         edited = await KeepHeldAsync(edited, done, ct);
         SetETag(req, edited);
         return new OkObjectResult(new SeriesChange { Series = edited, Created = done.Created, Updated = done.Updated, Deleted = done.Deleted });
@@ -234,7 +228,9 @@ internal sealed partial class SeriesFunctions
             ? [edited.Schedule.First.Offset, existing.Schedule.First.Offset]
             : [edited.Schedule.First.Offset, existing.Schedule.First.Offset, next.Schedule.First.Offset];
         var day = offsets.Select(o => new DateTimeOffset(from.ToOffset(o).Date, o)).Min();
-        // The end is at most the split key (EndRule), so this is every rule instant from that day to the end.
+        // Generate answers the rule instants from that day (or now) up to the generator's look-ahead window, plus the
+        // first one after now even when it is further out, and none after the end (at most the split key, EndRule).
+        // The check only asks whether at least one exists, and the earliest is always among them, so that is enough.
         return OccurrenceGenerator.Generate(edited.Schedule, day > now ? day : now, [], []).Count > 0 ? SplitDayMessage : null;
     }
 
@@ -243,7 +239,7 @@ internal sealed partial class SeriesFunctions
     /// follow fails the request before a row is stored, not after. A second guard: the validator's year bounds
     /// already keep every accepted schedule inside what the generator can step through.
     /// </summary>
-    private static void Plan(SeriesEntity series, DateTimeOffset now) =>
+    private static void EnsureGeneratable(SeriesEntity series, DateTimeOffset now) =>
         _ = OccurrenceGenerator.Generate(series.Schedule, now, [], []);
 
     /// <summary>
@@ -268,11 +264,8 @@ internal sealed partial class SeriesFunctions
     /// </summary>
     private static List<DateTimeOffset> Held(SeriesEntity edited, SeriesEntity existing, IEnumerable<EventEntity> staying, DateTimeOffset now) =>
         existing.Skipped
-            .Union(SeriesOccurrences.Occupied(edited.Schedule, now, Keys(staying).Concat(existing.Skipped), existing.Skipped))
+            .Union(SeriesOccurrences.Occupied(edited.Schedule, now, SeriesOccurrences.Keys(staying).Concat(existing.Skipped), existing.Skipped))
             .ToList();
-
-    private static List<DateTimeOffset> Keys(IEnumerable<EventEntity> occurrences) =>
-        occurrences.Where(o => o.OccurrenceKey is not null).Select(o => o.OccurrenceKey!.Value).ToList();
 
     private static string Scope(HttpRequest req) => req.Query["scope"].ToString().Trim().ToLowerInvariant();
 

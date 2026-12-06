@@ -158,7 +158,7 @@ internal sealed class SeriesHarness
         var metrics = new TableStore<EventMetricsEntity>(service.Object, TableNames.EventMetrics, TableNames.EventMetricsPartition);
         SeriesStore = series;
         Occurrences = new SeriesOccurrences(events, comments, metrics);
-        SeriesApi = new SeriesFunctions(series, events, comments, metrics, new ListLogger<SeriesFunctions>()) { Clock = Clock };
+        SeriesApi = new SeriesFunctions(series, events, Occurrences, new ListLogger<SeriesFunctions>()) { Clock = Clock };
         EventApi = new EventFunctions(events,
             new TableStore<GameEntity>(service.Object, TableNames.Games, TableNames.GamePartition),
             new TableStore<ActivityEntity>(service.Object, TableNames.Activities, TableNames.ActivityPartition),
