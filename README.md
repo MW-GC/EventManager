@@ -11,9 +11,10 @@ select winners.
   library and Events, backed by Azure Table Storage. The Web builds each
   Event's selections itself and saves them through the API.
 - **Shared** — models and storage entities used by both.
-- **Tests** — two MSTest projects: `MW-GC.EventManager.Api.Tests` for the API
-  logic and `MW-GC.EventManager.Web.Tests` for the Web UI, which renders pages
-  with bUnit.
+- **Tests** — three MSTest projects: `MW-GC.EventManager.Api.Tests` for the API
+  logic, `MW-GC.EventManager.Web.Tests` for the Web UI, which renders pages
+  with bUnit, and `MW-GC.EventManager.E2ETests`, browser tests that drive the
+  running app with Playwright (see "Browser tests" below).
 
 Production deployment uses Azure Static Web Apps and Azure Functions. The
 [Web routing configuration](MW-GC.EventManager.Web/staticwebapp.config.json)
@@ -23,10 +24,40 @@ The Function App is a bring-your-own backend linked to the Static Web App. The
 `admin` role is enforced by the Static Web App route table, and the linked
 backend accepts traffic only through the Static Web App.
 
+## Deployment
+
+A push to `main` deploys. The Function App workflow
+(`.github/workflows/func-deploy-prod.yml`) runs when the push changes
+`MW-GC.EventManager.API` or `MW-GC.EventManager.Shared`, and can also be started
+by hand; the Static Web App workflow (`swa-deploy-prod.yml`) runs when it changes
+`MW-GC.EventManager.Web` or `MW-GC.EventManager.Shared`. Deploy the API before
+the Web. A push that changes Shared starts both workflows at once with no order
+between them, so until the Function App deploy finishes a new Web can reach the
+old API, which lacks a new route such as `/api/series`, and those calls fail.
+Check that the API deploy has finished before relying on the new Web.
+
+The API also runs `ExtendSeries`, a timer function that extends every Series'
+Occurrences once a day at 04:00 UTC (`0 0 4 * * *`). The schedule is read in
+UTC only while the Function App has no `WEBSITE_TIME_ZONE` app setting; leave
+it unset. A timer needs Blob storage as well as Table storage: the Functions
+host keeps the timer's schedule monitor and singleton lock in the
+`AzureWebJobsStorage` account's Blob service. With identity-based storage
+(`AzureWebJobsStorage__accountName`, which the API also reads for its Table
+client), give the Function App's identity Blob data rights on that account
+besides its Table data rights.
+
+The run reports Succeeded even when some Series failed. Each failed Series logs
+an Error, `Extending Series {SeriesId} failed; the next daily run tries it
+again.`, and the run then ends with one Error line instead of its usual summary:
+`Series extension: {Seen} Series seen, {Created} Occurrences created, {Failed}
+Series failed: {FailedIds}.` Set an alert on that line where the Function App's
+logs go (Application Insights, when configured).
+
 ## Prerequisites and setup
 
 Install the .NET 10 SDK. For the full local app, also install Azure Functions
-Core Tools v4, Azurite with Table Storage support, and the Azure Static Web Apps
+Core Tools v4, Azurite with Table and Blob support (the daily timer needs Blob;
+the plain `azurite` command below serves both), and the Azure Static Web Apps
 CLI (`swa`). The npm-based tools require Node.js and npm.
 
 From the repository root:
