@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using MW_GC.EventManager.API.Functions;
 using static MW_GC.EventManager.Api.Tests.Series.SeriesHarness;
 
 namespace MW_GC.EventManager.Api.Tests.Series;
@@ -12,7 +13,6 @@ namespace MW_GC.EventManager.Api.Tests.Series;
 public sealed class SeriesSplitTests
 {
     private const string All = "?scope=all";
-    private const string SplitEndMessage = "This Series was split by a this and following edit, so its end cannot be removed or moved later. Send its stored end, or edit the Series that follows it.";
 
     private readonly SeriesHarness h = new();
 
@@ -42,7 +42,7 @@ public sealed class SeriesSplitTests
         var result = await h.SeriesApi.Update(Request(Body(end: end), query: All), old, default);
 
         Assert.AreEqual(StatusCodes.Status400BadRequest, ApiResults.Status(result));
-        Assert.AreEqual(SplitEndMessage, ApiResults.Message(result));
+        Assert.AreEqual(SeriesFunctions.SplitEndMessage, ApiResults.Message(result));
         Assert.AreEqual("2027-03-25T18:59:59-05:00", Local((await h.SeriesAsync(old))!.Schedule.End!.Value));
         CollectionAssert.AreEqual(before, Dates(await h.EventsAsync()));
         var doubled = await DoubledDays();

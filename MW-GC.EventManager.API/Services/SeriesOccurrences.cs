@@ -28,6 +28,16 @@ internal sealed class SeriesOccurrences(
     internal const string IdPrefix = "series-occurrence:";
 
     /// <summary>
+    /// How many times a Series write that lost to another write reads the Series again and redoes itself: a
+    /// Series edit that names no version (no <c>If-Match</c>, or <c>*</c>), and <see cref="RecordSkippedAsync"/>.
+    /// </summary>
+    internal const int Attempts = 5;
+
+    /// <summary>The occurrence keys of the given Events, in order; an Event with none is left out.</summary>
+    internal static List<DateTimeOffset> Keys(IEnumerable<EventEntity> occurrences) =>
+        occurrences.Where(o => o.OccurrenceKey is not null).Select(o => o.OccurrenceKey!.Value).ToList();
+
+    /// <summary>
     /// The id of the Occurrence of <paramref name="seriesId"/> at <paramref name="occurrenceKey"/>, the same on
     /// every run, so a retried or overlapping generation inserts the same row and the atomic add refuses the
     /// second one. Derivation (stored data depends on it; it must never change): the UTF-8 bytes of
@@ -175,7 +185,7 @@ internal sealed class SeriesOccurrences(
     public static async Task<SeriesEntity?> RecordSkippedAsync(
         TableStore<SeriesEntity> store, Guid seriesId, IReadOnlyCollection<DateTimeOffset> keys, CancellationToken ct)
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        for (var attempt = 0; attempt < Attempts; attempt++)
         {
             var series = await store.GetAsync(seriesId, ct);
             if (series is null) return null;

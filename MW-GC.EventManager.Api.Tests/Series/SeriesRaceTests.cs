@@ -126,6 +126,32 @@ public sealed class SeriesRaceTests
     }
 
     [TestMethod]
+    public async Task A_repeated_create_reads_the_Occurrences_before_the_Series_so_a_cancel_in_flight_is_not_made_again()
+    {
+        var key = Guid.NewGuid();
+        var (id, _, _) = await h.CreateAsync(key: key);
+        var third = (await h.OccurrencesAsync(id))[2];
+        int SeriesReads() => h.SeriesTable.Invocations.Count(i => i.Method.Name == nameof(Azure.Data.Tables.TableClient.GetEntityAsync));
+        var readsBefore = SeriesReads();
+        int? seriesReadsBeforeOccurrences = null;
+        // When the repeated create reads the Occurrences, record how many times it has read the Series so far, then an
+        // admin cancels the third Occurrence: the cancel records the key on the Series and deletes the row.
+        h.BeforeEventQuery = async () =>
+        {
+            seriesReadsBeforeOccurrences = SeriesReads() - readsBefore;
+            Assert.AreEqual(StatusCodes.Status204NoContent, ApiResults.Status(await h.EventApi.Delete(Bare(), third.Id, default)));
+        };
+
+        var again = await h.SeriesApi.Create(Request(Body(), key: key), default);
+
+        Assert.AreEqual(StatusCodes.Status200OK, ApiResults.Status(again));
+        Assert.AreEqual(0, seriesReadsBeforeOccurrences, "the Occurrences are read before the stored Series");
+        Assert.AreEqual(0, ApiResults.Value<MW_GC.EventManager.Shared.Requests.SeriesChange>(again).Created);
+        CollectionAssert.Contains((await h.SeriesAsync(id))!.Skipped, third.OccurrenceKey!.Value);
+        CollectionAssert.DoesNotContain(Dates(await h.OccurrencesAsync(id)), Local(third.Date));
+    }
+
+    [TestMethod]
     [DataRow(null)]
     [DataRow("*")]
     public async Task An_edit_with_no_version_named_wins_over_a_cancel_that_lands_meanwhile_and_keeps_it(string? ifMatch)
