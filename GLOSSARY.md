@@ -111,14 +111,17 @@ Themes or Holidays, Themed activities only, and three more, each off by default:
   not counting the Event being edited. Only Events with at least one Selection
   count toward N. It skips Activities, never Games, and never relaxes itself:
   the message names it only when it is the cause, that is when the same roll
-  without it would have something to pick.
+  without it would have something to pick (for Randomize All, enough to fill
+  every slot, or one slot when there are none yet).
 Players tonight and longest duration take a whole number within the limit of
 the matching Activity field (see Activity), avoid recent one from 1 to 10;
 anything else leaves that Filter off. None of the Filters is saved with the
-Event. Like the Game, Theme and Holiday Filters, players tonight and longest
-duration apply to Randomize All, re-roll, Add Activity Slot and the slot
-pickers; avoid recent applies to Randomize All, re-roll and Add Activity Slot,
-not to a slot changed by hand.
+Event; a Series saves all of them in its slot template. Like the Game, Theme
+and Holiday Filters, players tonight and longest duration apply to Randomize
+All, re-roll, Add Activity Slot and the slot pickers; avoid recent applies to
+Randomize All, re-roll and Add Activity Slot, not to a slot changed by hand: a
+Game picked by hand gets a random one of its Activities that the other Filters
+keep and no other slot holds, recent ones included.
 
 **Announcement**:
 Ready-to-paste Discord text for an Event, copied from its details with Copy
@@ -167,7 +170,7 @@ games only changed, and refuse a time that falls on another day at the Series'
 own UTC offset (This event only takes it); a changed date or changed Selections
 apply to this event only. This and following events starts the new Series on
 the day of the Occurrence's key. A changed Occurrence not yet rolled saves with
-no Selections.
+no Selections, which the API accepts for an Occurrence.
 
 ## Relationships
 
@@ -186,10 +189,15 @@ no Selections.
 
 ## Storage
 
-Two admins editing the same Game, Activity, Theme, Holiday, Event or Comment cannot silently
-overwrite each other: every item carries an `eTag`, and a save or delete that sends it
-back as `If-Match` after someone else saved is refused with 409. An edit never brings
-back an item that was deleted in the meantime (404). See `docs/api-validation.md`.
+Every Game, Activity, Theme, Holiday, Event, Comment, Series and Event metrics row
+carries an `eTag`, and the API refuses with 409 a save or delete that sends it back as
+`If-Match` after someone else saved. The header is optional, so the guard holds only
+where the Web sends it. It does for an Event's edit and delete, a Comment's edit and
+delete, an Event's metrics save and a Series edit: two admins cannot silently overwrite
+each other there. The Library pages (Games, Activities, Themes, Holidays) send none, so
+there the last save wins; a Series cancel sends none either. An edit never brings back
+an item that was deleted in the meantime (404); an Event's metrics save is the one write
+that creates its row when none is stored. See `docs/api-validation.md`.
 
 An Event keeps its Selections as one JSON value. When that value is too long for a
 single Table Storage property it is stored in numbered chunks (`Selections`,
