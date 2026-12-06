@@ -11,4 +11,8 @@ namespace MW_GC.EventManager.Shared.Series;
 /// saving (ADR 0002). <see cref="End"/> is the last instant an Occurrence may fall on: one exactly at
 /// <see cref="End"/> is made, one after it never is; null means the Series has no end.
 /// </summary>
-public sealed record RecurrenceSeries(DateTimeOffset First, RecurrenceRule Rule, DateTimeOffset? End = null);
+public sealed record RecurrenceSeries(DateTimeOffset First, RecurrenceRule Rule, DateTimeOffset? End = null)
+{
+    /// <summary>The message for an <see cref="End"/> that is not after <see cref="First"/>, shown by the API and the Repeat section.</summary>
+    public const string EndMessage = "End must be after the start.";
+}

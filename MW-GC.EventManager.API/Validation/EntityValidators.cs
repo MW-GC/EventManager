@@ -45,12 +45,12 @@ internal static class ActivityValidator
     public const string GameNotFoundMessage = "Game not found.";
 
     /// <summary>The most players a minimum or maximum may hold (#98).</summary>
-    public const int MaxPlayerCount = 99;
+    public const int MaxPlayerCount = ActivityEntity.MaxPlayerCount;
 
     /// <summary>The longest duration in minutes (24 hours, #98).</summary>
-    public const int MaxDurationMinutes = 1440;
+    public const int MaxDurationMinutes = ActivityEntity.MaxDurationMinutes;
 
-    public const string MinAboveMaxMessage = "Minimum players cannot be more than maximum players.";
+    public const string MinAboveMaxMessage = ActivityEntity.MinAboveMaxMessage;
 
     /// <summary>
     /// Checks the fields that need no storage lookup. The caller still checks that
@@ -120,7 +120,7 @@ internal static class SeriesValidator
 {
     public const string StartRequiredMessage = "Start is required.";
     public const string RuleRequiredMessage = "Repeat must be a known rule.";
-    public const string EndMessage = "End must be after the start.";
+    public const string EndMessage = MW_GC.EventManager.Shared.Series.RecurrenceSeries.EndMessage;
     public const int MaxSlots = EventEntity.MaximumSelections;
     public static readonly string SlotCountMessage = $"Slot count must be from 1 to {MaxSlots}.";
 

@@ -4,6 +4,15 @@ namespace MW_GC.EventManager.Shared.Entities;
 
 public class ActivityEntity : EntityBase
 {
+    /// <summary>The most players a minimum or maximum may hold (#98); also the players tonight Filter's limit.</summary>
+    public const int MaxPlayerCount = 99;
+
+    /// <summary>The longest duration in minutes (24 hours, #98); also the longest duration Filter's limit.</summary>
+    public const int MaxDurationMinutes = 1440;
+
+    /// <summary>The message for a minimum players above the maximum, shown by the API and the Activities editor.</summary>
+    public const string MinAboveMaxMessage = "Minimum players cannot be more than maximum players.";
+
     public Guid GameId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
