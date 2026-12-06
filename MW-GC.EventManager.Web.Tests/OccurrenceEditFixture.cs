@@ -69,7 +69,11 @@ public abstract class OccurrenceEditFixture : IDisposable
             Schedule = new RecurrenceSeries(new DateTimeOffset(2026, 9, 24, 19, 0, 0, RaidOffset), RecurrenceRule.Weekly(), new DateTimeOffset(2026, 12, 31, 19, 0, 0, RaidOffset)),
             SlotCount = 4,
             UniqueGamesOnly = true,
-            Filters = new SeriesFilters { ThemedOnly = true, GameIds = [kart.Id], ThemeIds = [Guid.Parse("cccccccc-0000-0000-0000-000000000003")], HolidayIds = [Guid.Parse("dddddddd-0000-0000-0000-000000000004")] },
+            Filters = new SeriesFilters
+            {
+                ThemedOnly = true, GameIds = [kart.Id], ThemeIds = [Guid.Parse("cccccccc-0000-0000-0000-000000000003")], HolidayIds = [Guid.Parse("dddddddd-0000-0000-0000-000000000004")],
+                AvoidRecent = 3, PlayersTonight = 7, LongestDuration = 120,
+            },
             Skipped = [new DateTimeOffset(2026, 10, 8, 23, 0, 0, TimeSpan.Zero)],
             SplitAt = new DateTimeOffset(2026, 12, 17, 23, 0, 0, TimeSpan.Zero),
             SplitFrom = new DateTimeOffset(2026, 9, 17, 23, 0, 0, TimeSpan.Zero),

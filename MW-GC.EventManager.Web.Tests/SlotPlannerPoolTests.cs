@@ -158,7 +158,7 @@ public class SlotPlannerPoolTests : SlotPlannerFixture
         Assert.IsNotNull(planner.GenerationError);
 
         // ... and no Games means no capacity at all.
-        var library = games;
+        var library = games.ToList();
         SetGames([]);
         SetSlots(current);
         original = Slots;

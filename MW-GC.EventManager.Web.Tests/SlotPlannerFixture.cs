@@ -4,46 +4,36 @@ using static MW_GC.EventManager.Web.Tests.SlotTestData;
 
 namespace MW_GC.EventManager.Web.Tests;
 
-// The customize dialog's slot-planning rules (issue #58), driven through SlotPlanner's public API. These tests
-// moved from SlotRerollTests, which reached the same rules through the Events page's private members; their names
-// and assertions are unchanged. The library is
-// two Games: gameA holds current and replacement (replacement tagged with theme and holiday), gameB holds other; the
-// two slots start as current and other. The tests on it were split by behaviour from SlotPlannerTests (#268):
-// SlotPlannerTests, SlotPlannerRandomizeTests, SlotPlannerUniqueMatchingTests, SlotPlannerPoolTests,
-// SlotPlannerGenerationErrorTests and SlotPlannerAddSlotTests.
+// The customize dialog's slot-planning rules (issue #58), driven through SlotPlanner's public API on the library
+// SlotTestData.SlotClump describes (two Games, three Activities, two slots). The shared helpers live in SlotTestData;
+// this fixture only hands them its own planner. Classes on it: SlotPlannerTests, SlotPlannerRandomizeTests,
+// SlotPlannerUniqueMatchingTests, SlotPlannerPoolTests, SlotPlannerGenerationErrorTests and SlotPlannerAddSlotTests.
 public abstract class SlotPlannerFixture
 {
-    protected readonly Guid gameA = Guid.NewGuid();
-    protected readonly Guid gameB = Guid.NewGuid();
-    protected readonly Guid theme = Guid.NewGuid();
-    protected readonly Guid holiday = Guid.NewGuid();
-    protected readonly ActivityEntity current;
-    protected readonly ActivityEntity other;
-    protected readonly ActivityEntity replacement;
-    protected List<GameEntity> games;
-    protected List<ActivityEntity> activities;
+    protected readonly Guid gameA, gameB, theme, holiday;
+    protected readonly ActivityEntity current, other, replacement;
+    // The library the planner reads. Tests change it in place, as the page tests changed the page's lists.
+    protected readonly List<GameEntity> games;
+    protected readonly List<ActivityEntity> activities;
+    // Not readonly: SlotPlanner takes its Random in its constructor, so UseRandom, and
+    // SlotPlannerUniqueMatchingTests' planner per draw, put a new planner here.
     protected SlotPlanner planner;
 
     protected SlotPlannerFixture()
     {
-        current = Activity(gameA);
-        other = Activity(gameB);
-        replacement = Activity(gameA);
-        replacement.ThemeIds = [theme];
-        replacement.HolidayIds = [holiday];
-        games = [new() { Id = gameA }, new() { Id = gameB }];
-        activities = [current, other, replacement];
+        var clump = SlotClump.New();
+        (gameA, gameB, theme, holiday, current, other, replacement) = clump;
+        games = clump.Games();
+        activities = clump.Activities();
         planner = NewPlanner(Random.Shared);
-        AddSlot(current);
-        AddSlot(other);
+        planner.SetSlots(clump.StartingSlots());
     }
 
     protected IReadOnlyList<SlotSelection> Slots => planner.Slots;
 
-    // The library the planner reads. Tests change it in place, as the page tests changed the page's lists.
     protected List<ActivityEntity> Activities => activities;
 
-    protected List<ActivityEntity> Candidates() => planner.GetRerollCandidates(0);
+    protected List<ActivityEntity> Candidates() => SlotTestData.Candidates(planner);
 
     protected SlotPlanner NewPlanner(Random random)
     {
@@ -53,25 +43,18 @@ public abstract class SlotPlannerFixture
     }
 
     // Swaps in a planner that rolls with random, keeping the library, filters, slots and errors.
-    protected void UseRandom(Random random)
-    {
-        var p = NewPlanner(random);
-        p.Filter = planner.Filter;
-        p.SetSlots(planner.Slots);
-        p.GenerationError = planner.GenerationError;
-        p.AddSlotError = planner.AddSlotError;
-        planner = p;
-    }
+    protected void UseRandom(Random random) => planner = Reseeded(planner, random, games, activities);
 
-    protected void SetGames(List<GameEntity> library)
-    {
-        games = library;
-        planner.SetLibrary(games, activities);
-    }
+    // Replace the library's contents; the planner keeps reading the same two lists.
+    protected void SetGames(List<GameEntity> library) => Refill(games, library);
 
-    protected void SetActivities(List<ActivityEntity> library)
+    protected void SetActivities(List<ActivityEntity> library) => Refill(activities, library);
+
+    private void Refill<T>(List<T> list, List<T> library)
     {
-        activities = library;
+        var copy = library.ToList();
+        list.Clear();
+        list.AddRange(copy);
         planner.SetLibrary(games, activities);
     }
 
@@ -86,31 +69,18 @@ public abstract class SlotPlannerFixture
         _ => throw new ArgumentOutOfRangeException(nameof(field), field)
     };
 
-    protected void AddSlot(ActivityEntity activity) => planner.SetSlots([.. planner.Slots, Slot(activity)]);
+    protected void AddSlot(ActivityEntity activity) => SlotTestData.AddSlot(planner, activity);
 
-    protected void SetSlots(params ActivityEntity[] slots) => planner.SetSlots(slots.Select(Slot));
+    protected void SetSlots(params ActivityEntity[] slots) => SlotTestData.SetSlots(planner, slots);
 
     // Replaces the fixture library with one game per entry, holding that many activities each.
     protected List<GameEntity> UseLibrary(params int[] activitiesPerGame)
     {
-        var library = new List<GameEntity>();
-        var pool = new List<ActivityEntity>();
-        foreach (var count in activitiesPerGame)
-        {
-            var game = new GameEntity { Id = Guid.NewGuid() };
-            library.Add(game);
-            for (var i = 0; i < count; i++) pool.Add(Activity(game.Id));
-        }
-        games = library;
+        var (library, pool) = LibraryOf(activitiesPerGame);
+        SetGames(library);
         SetActivities(pool);
         return library;
     }
 
-    protected void AssertFilledSlots(int expected, bool distinctGames)
-    {
-        Assert.AreEqual(expected, Slots.Count);
-        Assert.IsNull(planner.GenerationError);
-        Assert.AreEqual(expected, Slots.Select(s => s.ActivityId).Distinct().Count());
-        if (distinctGames) Assert.AreEqual(expected, Slots.Select(s => s.GameId).Distinct().Count());
-    }
+    protected void AssertFilledSlots(int expected, bool distinctGames) => SlotTestData.AssertFilledSlots(planner, expected, distinctGames);
 }

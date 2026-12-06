@@ -8,7 +8,7 @@ namespace MW_GC.EventManager.Web.Tests;
 [TestClass]
 public class SlotPlannerGenerationErrorTests : SlotPlannerFixture
 {
-    // The page rows of this test (ShowEditEvent, ShowCustomize) stay in SlotRerollTests.
+    // The page rows of this test (ShowEditEvent, ShowCustomize) stay in SlotPageDialogTests.
     [TestMethod]
     [DataRow("RandomizeAll", true)]
     [DataRow("RandomizeAll", false)]

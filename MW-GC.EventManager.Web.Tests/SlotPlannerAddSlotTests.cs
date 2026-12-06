@@ -29,7 +29,7 @@ public class SlotPlannerAddSlotTests : SlotPlannerFixture
         SetSlots(Activities[0], Activities[2], Activities[3]);
         Unique(true);
         Assert.IsEmpty(planner.GetAddSlotCandidates());
-        AssertAddSlotRefused("Every Game with an unused activity is already in a slot. Turn off Unique games only to repeat a Game.");
+        AssertAddSlotRefused(planner, "Every Game with an unused activity is already in a slot. Turn off Unique games only to repeat a Game.");
 
         Unique(false);
         Assert.IsNull(planner.GetAddSlotBlockedReason());
@@ -56,7 +56,7 @@ public class SlotPlannerAddSlotTests : SlotPlannerFixture
         Unique(unique);
         SetIds(filter, Guid.NewGuid());
         Assert.IsEmpty(planner.GetAddSlotCandidates());
-        AssertAddSlotRefused(AddSlotNoMatchReason);
+        AssertAddSlotRefused(planner, AddSlotNoMatchReason);
 
         // Clearing the filter frees the fourth Game: one click adds exactly that one slot.
         SetIds(filter);
@@ -89,7 +89,7 @@ public class SlotPlannerAddSlotTests : SlotPlannerFixture
                 if (unique) Assert.AreEqual(expected, slots.Select(s => s.GameId).Distinct().Count());
                 foreach (var s in slots) Assert.Contains(a => a.Id == s.ActivityId && a.GameId == s.GameId, Activities);
             }
-            AssertAddSlotRefused("An Event holds at most 5 activities.");
+            AssertAddSlotRefused(planner, "An Event holds at most 5 activities.");
         }
     }
 
@@ -112,22 +112,5 @@ public class SlotPlannerAddSlotTests : SlotPlannerFixture
             addPool.Remove(current.Id);
             CollectionAssert.AreEquivalent(addPool.ToList(), rerollPool.ToList());
         }
-    }
-
-    // A blocked Add Activity Slot keeps every slot, keeps the generation error and says why.
-    private void AssertAddSlotRefused(string expectedReason)
-    {
-        const string error = "Previous generation failure";
-        planner.GenerationError = error;
-        var original = Slots;
-        var originalSlots = Slots.ToArray();
-        Assert.AreEqual(expectedReason, planner.GetAddSlotBlockedReason());
-
-        planner.AddSlot();
-
-        Assert.AreSame(original, Slots);
-        Assert.AreSequenceEqual(originalSlots, Slots.ToArray());
-        Assert.AreEqual(expectedReason, planner.AddSlotError);
-        Assert.AreEqual(error, planner.GenerationError);
     }
 }

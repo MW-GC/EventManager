@@ -4,35 +4,26 @@ using static MW_GC.EventManager.Web.Tests.SlotTestData;
 
 namespace MW_GC.EventManager.Web.Tests;
 
-// Exercise the actual page handlers without a renderer or network services. The slot rules
-// themselves are tested on SlotPlanner (the classes on SlotPlannerFixture); these tests reach the page's
-// planner through its public API and keep reflection only for the page's own handlers and fields, which
-// since #93 live in the create-and-edit and details dialogs (UnrenderedEventsPage finds them).
-// The tests on it were split by behaviour from SlotRerollTests (#268): SlotRerollTests, SlotSaveTests and
-// SlotSaveFailureTests.
+// Exercise the actual page handlers without a renderer or network services, on the library SlotTestData.SlotClump
+// describes. The slot rules themselves are tested on SlotPlanner (the classes on SlotPlannerFixture); these tests reach
+// the page's planner through its public API and keep reflection only for the page's own handlers and fields, which
+// since #93 live in the create-and-edit and details dialogs (UnrenderedEventsPage finds them). The shared helpers live
+// in SlotTestData; this fixture only hands them the page's planner. Classes on it: SlotPageDialogTests, SlotSaveTests
+// and SlotSaveFailureTests.
 public abstract class SlotPageFixture
 {
     // The page and its two dialogs (#93): the handlers and fields below moved into the dialogs.
     private protected readonly UnrenderedEventsPage page = new();
-    protected readonly Guid gameA = Guid.NewGuid();
-    protected readonly Guid gameB = Guid.NewGuid();
-    protected readonly Guid theme = Guid.NewGuid();
-    protected readonly Guid holiday = Guid.NewGuid();
-    protected readonly ActivityEntity current;
-    protected readonly ActivityEntity other;
-    protected readonly ActivityEntity replacement;
+    protected readonly Guid gameA, gameB, theme, holiday;
+    protected readonly ActivityEntity current, other, replacement;
 
     protected SlotPageFixture()
     {
-        current = Activity(gameA);
-        other = Activity(gameB);
-        replacement = Activity(gameA);
-        replacement.ThemeIds = [theme];
-        replacement.HolidayIds = [holiday];
-        Set("_games", new List<GameEntity> { new() { Id = gameA }, new() { Id = gameB } });
-        Set("_activities", new List<ActivityEntity> { current, other, replacement });
-        AddSlot(current);
-        AddSlot(other);
+        var clump = SlotClump.New();
+        (gameA, gameB, theme, holiday, current, other, replacement) = clump;
+        Set("_games", clump.Games());
+        Set("_activities", clump.Activities());
+        Planner.SetSlots(clump.StartingSlots());
     }
 
     private protected EventHttpHandler ConfigureSave()
@@ -40,7 +31,7 @@ public abstract class SlotPageFixture
         Set("_custName", "Test event");
         Set("_showCustomize", true);
         var handler = new EventHttpHandler();
-        var service = new MW_GC.EventManager.Web.Services.EventService(new HttpClient(handler) { BaseAddress = new Uri("https://example.test") });
+        var service = new EventService(new HttpClient(handler) { BaseAddress = new Uri("https://example.test") });
         page.SetService("EventSvc", service);
         return handler;
     }
@@ -95,7 +86,7 @@ public abstract class SlotPageFixture
     protected SlotPlanner Planner => (SlotPlanner)Get("_planner")!;
     protected IReadOnlyList<SlotSelection> Slots => Planner.Slots;
     protected List<ActivityEntity> Activities => (List<ActivityEntity>)Get("_activities")!;
-    protected List<ActivityEntity> Candidates() => Planner.GetRerollCandidates(0);
+    protected List<ActivityEntity> Candidates() => SlotTestData.Candidates(Planner);
     protected object? Get(string name) => page.Get(name);
 
     // Sets a page field, then hands the planner what the page would: the library after a load,
@@ -104,48 +95,30 @@ public abstract class SlotPageFixture
     {
         page.Set(name, value);
         if (name is "_games" or "_activities")
-            Planner.SetLibrary((List<GameEntity>?)Get("_games"), (List<ActivityEntity>?)Get("_activities"));
+            Planner.SetLibrary(Games, Activities);
         if (name is "_custThemedOnly" or "_custGameIds" or "_custThemeIds" or "_custHolidayIds" or "_custUniqueGames")
             Call("SyncFilter");
     }
 
+    private List<GameEntity>? Games => (List<GameEntity>?)Get("_games");
+
     protected object? Call(string name, params object[] args) => page.Call(name, args);
     protected static Guid Id(object slot, string name) =>
         name == "GameId" ? ((SlotSelection)slot).GameId : ((SlotSelection)slot).ActivityId;
-    protected void AddSlot(ActivityEntity activity) => Planner.SetSlots([.. Slots, Slot(activity)]);
-    protected void SetSlots(params ActivityEntity[] activities) => Planner.SetSlots(activities.Select(Slot));
+    protected void AddSlot(ActivityEntity activity) => SlotTestData.AddSlot(Planner, activity);
+    protected void SetSlots(params ActivityEntity[] activities) => SlotTestData.SetSlots(Planner, activities);
 
     // Gives the page a planner that rolls with random, keeping its library, filters, slots and errors.
-    protected void UseRandom(Random random)
-    {
-        var planner = new SlotPlanner(random) { Filter = Planner.Filter, GenerationError = Planner.GenerationError, AddSlotError = Planner.AddSlotError };
-        planner.SetLibrary((List<GameEntity>?)Get("_games"), (List<ActivityEntity>?)Get("_activities"));
-        planner.SetSlots(Slots);
-        page.Set("_planner", planner);
-    }
+    protected void UseRandom(Random random) => page.Set("_planner", Reseeded(Planner, random, Games, (List<ActivityEntity>?)Get("_activities")));
 
     // Replaces the fixture library with one game per entry, holding that many activities each.
     protected List<GameEntity> UseLibrary(params int[] activitiesPerGame)
     {
-        var games = new List<GameEntity>();
-        var activities = new List<ActivityEntity>();
-        foreach (var count in activitiesPerGame)
-        {
-            var game = new GameEntity { Id = Guid.NewGuid() };
-            games.Add(game);
-            for (var i = 0; i < count; i++) activities.Add(Activity(game.Id));
-        }
+        var (games, activities) = LibraryOf(activitiesPerGame);
         Set("_games", games);
         Set("_activities", activities);
         return games;
     }
 
-    protected void AssertFilledSlots(int expected, bool distinctGames)
-    {
-        Assert.AreEqual(expected, Slots.Count);
-        Assert.IsNull(Planner.GenerationError);
-        var slots = Slots.Cast<object>().ToArray();
-        Assert.AreEqual(expected, slots.Select(s => Id(s, "ActivityId")).Distinct().Count());
-        if (distinctGames) Assert.AreEqual(expected, slots.Select(s => Id(s, "GameId")).Distinct().Count());
-    }
+    protected void AssertFilledSlots(int expected, bool distinctGames) => SlotTestData.AssertFilledSlots(Planner, expected, distinctGames);
 }
