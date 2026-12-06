@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components.Web;
 using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Shared.Models;
 using MW_GC.EventManager.Web.Pages;
+using static MW_GC.EventManager.Web.Tests.PageActions;
 
 namespace MW_GC.EventManager.Web.Tests;
 
@@ -57,12 +58,6 @@ public sealed class StatsPageTests : IDisposable
     }
 
     public void Dispose() => harness.Dispose();
-
-    private static Selection Pick(Guid gameId, string gameName, Guid activityId, string activityName) => new()
-    {
-        Game = new Game { Id = gameId, Name = gameName },
-        Activity = new Activity { Id = activityId, GameId = gameId, Name = activityName }
-    };
 
     private static EventEntity Event(DateTimeOffset date, Guid? winner, params Selection[] selections) => new()
     {

@@ -5,12 +5,11 @@ using MW_GC.EventManager.Web.Services;
 namespace MW_GC.EventManager.Web.Tests;
 
 // Issue #96: the play stats aggregation, through PlayStats.Compute only. "Now" is a fixed clock. The library, the
-// Event builder and the report lookups shared by PlayStatsTests (offered, wins, names, order) and
-// PlayStatsActivityPerformanceTests (#136: win rate, average Likes and average attendees).
+// Event builder and the report lookups, a base for tests that compute a play stats report and read its rows.
 public abstract class PlayStatsFixture
 {
     protected static readonly DateTimeOffset Now = new(2026, 10, 9, 12, 0, 0, TimeSpan.Zero);
-    protected readonly PlayStats stats = new(new FixedClock(Now));
+    protected readonly PlayStats stats = new(new PageActions.FixedClock(Now));
 
     protected readonly GameEntity kart = new() { Name = "Kart" };
     protected readonly GameEntity puzzle = new() { Name = "Puzzle" };
@@ -27,13 +26,12 @@ public abstract class PlayStatsFixture
 
     protected static DateTimeOffset Day(int month, int day) => new(2026, month, day, 19, 0, 0, TimeSpan.Zero);
 
+    // Unlike PageActions.Pick(game, activity), the Activity is stored under the given Game, whatever its own GameId.
     protected static Selection Pick(GameEntity game, ActivityEntity act) => Pick(game.Id, game.Name, act.Id, act.Name);
 
-    protected static Selection Pick(Guid gameId, string gameName, Guid activityId, string activityName) => new()
-    {
-        Game = new Game { Id = gameId, Name = gameName },
-        Activity = new Activity { Id = activityId, GameId = gameId, Name = activityName }
-    };
+    // PageActions.Pick by ids. Declared here because the Pick above hides PageActions' overloads from the tests.
+    protected static Selection Pick(Guid gameId, string gameName, Guid activityId, string activityName) =>
+        PageActions.Pick(gameId, gameName, activityId, activityName);
 
     protected static EventEntity Event(DateTimeOffset date, Guid? winner, params Selection[] selections) => new()
     {
@@ -57,9 +55,4 @@ public abstract class PlayStatsFixture
 
     protected static (int, int, DateTimeOffset?) Measures(GamePlayStats g) => (g.Offered, g.Wins, g.LastOffered);
     protected static (int, int, DateTimeOffset?) Measures(ActivityPlayStats a) => (a.Offered, a.Wins, a.LastOffered);
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

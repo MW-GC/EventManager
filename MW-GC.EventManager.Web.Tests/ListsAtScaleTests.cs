@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components.Web;
 using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Shared.Models;
 using MW_GC.EventManager.Web.Pages;
+using static MW_GC.EventManager.Web.Tests.PageActions;
 
 namespace MW_GC.EventManager.Web.Tests;
 
@@ -293,9 +294,6 @@ public sealed class ListsAtScaleTests : IDisposable
     // The names, in the order the rows show them.
     private static string Order(IRenderedComponent<IComponent> page, IEnumerable<string> names) =>
         string.Join(", ", page.Rows().Select(r => names.Single(n => r.Contains(n))));
-
-    private static IElement Row(IRenderedComponent<IComponent> page, string item) =>
-        page.FindAll("tbody tr.fluent-data-grid-row").Where(r => r.Closest("fluent-dialog") is null).Single(r => r.TextContent.Contains(item));
 
     private static string Count(IRenderedComponent<IComponent> page, string game) =>
         Row(page, game).QuerySelector("fluent-badge")!.TextContent.Trim();

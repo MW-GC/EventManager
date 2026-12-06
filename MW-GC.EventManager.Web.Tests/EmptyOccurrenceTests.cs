@@ -134,9 +134,4 @@ public sealed class EmptyOccurrenceTests : IDisposable
 
     private static AngleSharp.Dom.IElement Row(IRenderedComponent<Events> page, string name) =>
         page.FindAll("tbody tr.fluent-data-grid-row").Single(r => r.TextContent.Contains(name));
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
-    }
 }

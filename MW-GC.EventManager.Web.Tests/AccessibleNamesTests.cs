@@ -3,15 +3,16 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Web;
 using MW_GC.EventManager.Web.Pages;
 using MW_GC.EventManager.Web.Shared;
+using static MW_GC.EventManager.Web.Tests.PageActions;
 
 namespace MW_GC.EventManager.Web.Tests;
 
 // Issue #54 on all five pages, rendered with bUnit against a stub API: icon-only buttons, searches,
 // pickers and dialogs carry accessible names; view toggles say which is on; Theme and Holiday tags
 // differ by more than colour; the page title is a focusable h1 with a matching tab title. That every
-// dialog returns focus to its opener is in FocusReturnTests; the pages are opened through AccessibleNamesFixture.
+// dialog returns focus to its opener is in FocusReturnTests; the pages are opened through FivePagesFixture.
 [TestClass]
-public sealed class AccessibleNamesTests : AccessibleNamesFixture
+public sealed class AccessibleNamesTests : FivePagesFixture
 {
     // ---- Icon-only buttons -------------------------------------------------------------------
 
@@ -210,8 +211,8 @@ public sealed class AccessibleNamesTests : AccessibleNamesFixture
         var theme = harness.Render<TagBadge>(p => p.Add(t => t.Kind, TagBadge.TagKind.Theme).Add(t => t.Text, "Spooky"));
         var holiday = harness.Render<TagBadge>(p => p.Add(t => t.Kind, TagBadge.TagKind.Holiday).Add(t => t.Text, "Halloween"));
 
-        Assert.AreEqual("Theme: Spooky", Read(theme.Find("fluent-badge")));
-        Assert.AreEqual("Holiday: Halloween", Read(holiday.Find("fluent-badge")));
+        Assert.AreEqual("Theme: Spooky", Normalize(theme.Find("fluent-badge").TextContent));
+        Assert.AreEqual("Holiday: Halloween", Normalize(holiday.Find("fluent-badge").TextContent));
         Assert.AreEqual("Theme: ", theme.Find(".visually-hidden").TextContent);
         Assert.AreEqual("Holiday: ", holiday.Find(".visually-hidden").TextContent);
         // Each kind has its own icon, hidden from assistive tech (the prefix already says it).
@@ -287,8 +288,5 @@ public sealed class AccessibleNamesTests : AccessibleNamesFixture
 
     // What a screen reader reads for each tag under root, in order.
     private static List<string> Tags(IElement root) =>
-        root.QuerySelectorAll("fluent-badge.tag-badge").Select(Read).ToList();
-
-    private static string Read(IElement badge) =>
-        string.Join(" ", badge.TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        root.QuerySelectorAll("fluent-badge.tag-badge").Select(b => Normalize(b.TextContent)).ToList();
 }

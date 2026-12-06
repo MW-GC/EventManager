@@ -187,7 +187,7 @@ public sealed class ActivitiesPageTests : IDisposable
         Assert.IsEmpty(holder.Alerts());
     }
 
-    // The details dialog and its Comments panel are covered in CommentsPanelTests (#131) and ActivityDetailsDialogTests.
+    // The details dialog and its Comments panel are covered in CommentsPanel*Tests (#131) and ActivityDetailsDialogTests.
 
     // ---- Search, the Game filter and the view --------------------------------------------------
 

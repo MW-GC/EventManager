@@ -14,9 +14,9 @@ namespace MW_GC.EventManager.Web.Tests;
 // against a stub API. Every Comment of the Activity shows in the API's order with its added date, and an
 // admin adds, edits and deletes them one at a time. Each Comment is its own row with its own eTag
 // (ADR 0001): an edit or delete sends that Comment's tag as If-Match, so two Comments never conflict, and a
-// stale tag on one Comment shows the stale-edit message beside it with Reload. The tests are split by
-// behaviour: CommentsPanelTests (the list), CommentsPanelAddTests, CommentsPanelEditAndDeleteTests,
-// CommentsPanelStaleEditTests, CommentsPanelBusyGuardTests and CommentsPanelDiscardTests.
+// stale tag on one Comment shows the stale-edit message beside it with Reload. The Activity, its two stored
+// Comments and their eTags, the API's answers and how a test opens the details dialog: a base for the
+// CommentsPanel*Tests classes, one per behaviour.
 public abstract class CommentsPanelFixture : IDisposable
 {
     // Azure Table Storage tags are weak and carry quotes; they must reach If-Match as read.
