@@ -4,6 +4,7 @@ using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using MW_GC.EventManager.API.Discord;
 using MW_GC.EventManager.API.Services;
 
 var builder = FunctionsApplication.CreateBuilder(args);
@@ -20,6 +21,10 @@ builder.Services.AddSingleton(new LikeRateLimiter(TimeProvider.System));
 // The daily timer that extends every Series to the horizon (#204, ADR 0002).
 builder.Services.AddSingleton<SeriesOccurrences>();
 builder.Services.AddSingleton<SeriesExtender>();
+// Discord (#304): the settings row, the bot token store (Key Vault when EM_KEYVAULT_URI is set; the plain-text table
+// only in Development; otherwise a store that refuses the token) and the REST client.
+builder.Services.AddDiscord(Environment.GetEnvironmentVariable(KeyVaultBotTokenStore.UriVariable),
+    Environment.GetEnvironmentVariable(DiscordRegistration.EnvironmentVariable));
 
 builder.Build().Run();
 
