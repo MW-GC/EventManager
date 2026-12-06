@@ -6,9 +6,10 @@ using static MW_GC.EventManager.Web.Tests.SlotTestData;
 namespace MW_GC.EventManager.Web.Tests;
 
 // The Events page's create-and-edit dialog over its planner: re-rolling a slot, Create Event's fresh roll and
-// its generation error, and a blocked Add Activity Slot. Fixture: SlotPageFixture.
+// its generation error, a blocked Add Activity Slot, and the saved snapshot of a Game listed twice under one id.
+// Fixture: SlotPageFixture.
 [TestClass]
-public class SlotRerollTests : SlotPageFixture
+public class SlotPageDialogTests : SlotPageFixture
 {
     [TestMethod]
     public void RerollChangesOnlyTargetAndPreservesMetadata()
@@ -118,11 +119,11 @@ public class SlotRerollTests : SlotPageFixture
         AssertFilledSlots(3, distinctGames: true);
         Set("_custUniqueGames", unique);
         Assert.IsEmpty(AddSlotCandidates());
-        AssertAddSlotRefused(AddSlotNoMatchReason);
+        AssertAddSlotRefused(Planner, AddSlotNoMatchReason);
     }
 
-    // Scenarios carried over from the API generator tests that #48 removed: the page is now the
-    // only place that draws slots, so it must keep these rules.
+    // A scenario carried over from the API generator tests that #48 removed. The planner draws the slots
+    // (SlotPlannerPoolTests holds the rest); this one stays on the page for the snapshot its save takes.
 
     [TestMethod]
     [DataRow(true)]
@@ -150,23 +151,5 @@ public class SlotRerollTests : SlotPageFixture
         Assert.AreEqual(activity.Id, selection.Activity.Id);
     }
 
-    private string? AddSlotBlockedReason() => Planner.GetAddSlotBlockedReason();
     private List<ActivityEntity> AddSlotCandidates() => Planner.GetAddSlotCandidates();
-
-    // A blocked Add Activity Slot keeps every slot, keeps the generation error and says why.
-    private void AssertAddSlotRefused(string expectedReason)
-    {
-        const string error = "Previous generation failure";
-        Planner.GenerationError = error;
-        var original = Slots;
-        var originalSlots = Slots.Cast<object>().ToArray();
-        Assert.AreEqual(expectedReason, AddSlotBlockedReason());
-
-        Planner.AddSlot();
-
-        Assert.AreSame(original, Slots);
-        Assert.AreSequenceEqual(originalSlots, Slots.Cast<object>().ToArray());
-        Assert.AreEqual(expectedReason, Planner.AddSlotError);
-        Assert.AreEqual(error, Planner.GenerationError);
-    }
 }

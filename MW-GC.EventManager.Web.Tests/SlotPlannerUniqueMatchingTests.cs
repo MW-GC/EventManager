@@ -55,7 +55,7 @@ public class SlotPlannerUniqueMatchingTests : SlotPlannerFixture
     {
         var graphGames = Enumerable.Range(1, 3).Select(_ => new GameEntity { Id = Guid.NewGuid() }).ToList();
         var ids = Enumerable.Range(1, 3).Select(_ => Guid.NewGuid()).ToArray();
-        games = graphGames;
+        SetGames(graphGames);
         for (var mask = 0; mask < 512; mask++)
         {
             var graph = new List<ActivityEntity>();
@@ -63,7 +63,7 @@ public class SlotPlannerUniqueMatchingTests : SlotPlannerFixture
                 for (var a = 0; a < 3; a++)
                     if ((mask & (1 << (g * 3 + a))) != 0)
                         graph.Add(new ActivityEntity { GameId = graphGames[g].Id, Id = ids[a] });
-            activities = graph;
+            SetActivities(graph);
             for (var count = 1; count <= 3; count++)
             {
                 // A planner per draw, seeded with the graph number, as the page test set _random.

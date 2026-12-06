@@ -205,7 +205,7 @@ public sealed class SeriesEditTests
         Schedule = new RecurrenceSeries(first, RecurrenceRule.MonthlyNthWeekday(WeekOfMonth.Third, DayOfWeek.Thursday), first.AddYears(1)),
         SlotCount = 4,
         UniqueGamesOnly = true,
-        Filters = new SeriesFilters { ThemedOnly = true, GameIds = [Kart], ThemeIds = [Guid.NewGuid()], HolidayIds = [Guid.NewGuid()] },
+        Filters = new SeriesFilters { ThemedOnly = true, GameIds = [Kart], ThemeIds = [Guid.NewGuid()], HolidayIds = [Guid.NewGuid()], AvoidRecent = 3, PlayersTonight = 7, LongestDuration = 120 },
         Skipped = [first.AddDays(14)],
         SplitAt = first.AddMonths(6),
         SplitFrom = first.AddDays(-7),
