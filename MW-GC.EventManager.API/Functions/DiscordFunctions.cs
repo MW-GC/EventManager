@@ -109,28 +109,7 @@ internal sealed class DiscordFunctions(
         return new OkObjectResult(row.ToSettings(status));
     }
 
-    /// <summary>
-    /// <see cref="RouteFailures.RunAsync"/>'s status codes and bodies, but the log line names only the exception's
-    /// type and storage status, never its message: a token store's exception may carry the token.
-    /// </summary>
-    private async Task<IActionResult> RunAsync(string operation, CancellationToken ct, Func<Task<IActionResult>> route)
-    {
-        try
-        {
-            return await route();
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            var outage = RouteFailures.IsOutage(ex);
-            logger.LogError("{Operation} failed ({ExceptionType}, status {Status}).",
-                operation, ex.GetType().Name, (ex as RequestFailedException)?.Status);
-            return outage
-                ? new ObjectResult(RouteFailures.UnavailableMessage) { StatusCode = StatusCodes.Status503ServiceUnavailable }
-                : new ObjectResult(RouteFailures.UnexpectedMessage) { StatusCode = StatusCodes.Status500InternalServerError };
-        }
-    }
+    // The shared failure mapping, logging only the exception's type and storage status: a token store's exception may carry the token.
+    private Task<IActionResult> RunAsync(string operation, CancellationToken ct, Func<Task<IActionResult>> route) =>
+        RouteFailures.RunWithoutExceptionTextAsync(logger, operation, ct, route);
 }

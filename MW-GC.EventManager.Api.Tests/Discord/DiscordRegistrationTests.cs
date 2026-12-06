@@ -17,13 +17,17 @@ namespace MW_GC.EventManager.Api.Tests.Discord;
 [TestClass]
 public sealed class DiscordRegistrationTests
 {
-    private static ServiceProvider Build(string? keyVaultUri, ILoggerProvider? logs = null)
+    // Development unless a test names another environment: the only one where the plain-text table may hold the token.
+    private static ServiceProvider Build(string? keyVaultUri, ILoggerProvider? logs = null, string? environment = "Development") =>
+        Build(keyVaultUri, logs, environment, out _);
+
+    private static ServiceProvider Build(string? keyVaultUri, ILoggerProvider? logs, string? environment, out Mock<TableServiceClient> service)
     {
-        var service = new Mock<TableServiceClient>();
+        service = new Mock<TableServiceClient>();
         service.Setup(s => s.GetTableClient(It.IsAny<string>())).Returns(new Mock<TableClient>().Object);
         var services = new ServiceCollection().AddSingleton(service.Object);
         services.AddLogging(b => { if (logs is not null) b.AddProvider(logs); });
-        return services.AddDiscord(keyVaultUri).BuildServiceProvider();
+        return services.AddDiscord(keyVaultUri, environment).BuildServiceProvider();
     }
 
     [TestMethod]
@@ -70,6 +74,57 @@ public sealed class DiscordRegistrationTests
     }
 
     [TestMethod]
+    [DataRow("Development", DisplayName = "Development")]
+    [DataRow("development", DisplayName = "development, any case")]
+    public void InDevelopment_WithoutAKeyVaultUri_TheTokenGoesToTheTableStore(string environment)
+    {
+        using var provider = Build(null, null, environment);
+
+        Assert.IsInstanceOfType<TableBotTokenStore>(provider.GetRequiredService<IBotTokenStore>());
+    }
+
+    [TestMethod]
+    [DataRow(null, null, DisplayName = "no environment, no Key Vault setting")]
+    [DataRow("", "", DisplayName = "empty environment, empty Key Vault setting")]
+    [DataRow("Production", null, DisplayName = "Production, no Key Vault setting")]
+    [DataRow("Production", "   ", DisplayName = "Production, blank Key Vault setting")]
+    [DataRow("Staging", null, DisplayName = "Staging, no Key Vault setting")]
+    [DataRow("Production", "em-vault.vault.azure.net", DisplayName = "Production, a Key Vault setting that is not an address")]
+    [DataRow("Production", "http://em-vault.vault.azure.net/", DisplayName = "Production, a Key Vault setting that is not https")]
+    [DataRow("Development", "not a uri", DisplayName = "Development, a Key Vault setting that is not an address")]
+    public async Task NoKeyVaultOutsideDevelopment_OrAnUnusableOne_FailsClosed_AndTheTableIsNeverTouched(string? environment, string? keyVaultUri)
+    {
+        var logs = new RecordingLoggerProvider();
+        using var provider = Build(keyVaultUri, logs, environment, out var service);
+
+        var store = provider.GetRequiredService<IBotTokenStore>();
+
+        Assert.IsNotInstanceOfType<TableBotTokenStore>(store);
+        Assert.IsNotInstanceOfType<KeyVaultBotTokenStore>(store);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => store.SetAsync(Token, CancellationToken.None));
+        Assert.DoesNotContain(Token, refused.Message);
+        StringAssert.Contains(refused.Message, "EM_KEYVAULT_URI");
+        service.Verify(s => s.GetTableClient(TableBotTokenStore.Table), Times.Never());
+        // Nothing was ever stored, so the reads say so, and a clear has nothing to remove.
+        Assert.IsNull(await store.GetAsync(CancellationToken.None));
+        Assert.IsFalse(await store.IsSetAsync(CancellationToken.None));
+        await store.ClearAsync(CancellationToken.None);
+        var error = Assert.ContainsSingle(logs.Entries.Where(e => e.Level >= LogLevel.Warning));
+        Assert.AreEqual(LogLevel.Error, error.Level);
+        StringAssert.Contains(error.Message, "EM_KEYVAULT_URI");
+    }
+
+    [TestMethod]
+    [DataRow("Production")]
+    [DataRow(null)]
+    public void OutsideDevelopment_AKeyVaultUri_IsStillKeyVault(string? environment)
+    {
+        using var provider = Build("https://em-vault.vault.azure.net/", null, environment);
+
+        Assert.IsInstanceOfType<KeyVaultBotTokenStore>(provider.GetRequiredService<IBotTokenStore>());
+    }
+
+    [TestMethod]
     public void TheDiscordClient_IsATypedHttpClient_OnTheV10BaseAddress()
     {
         using var provider = Build(null);
@@ -89,12 +144,15 @@ public sealed class DiscordRegistrationTests
             DiscordSettingsStore.Table, DiscordSettingsStore.Partition, DiscordSettingsStore.RowId.ToString("D"),
             TableBotTokenStore.Table, TableBotTokenStore.Partition, TableBotTokenStore.Row, TableBotTokenStore.TokenProperty,
             KeyVaultBotTokenStore.SecretName, KeyVaultBotTokenStore.UriVariable,
+            // func start sets this to Development on a local stack; an app in Azure without it is not Development.
+            DiscordRegistration.EnvironmentVariable,
         };
         CollectionAssert.AreEqual(new[]
         {
             "DiscordSettings", "Discord", "00000000-0000-0000-0000-000000000304",
             "DiscordBotToken", "Discord", "discord-bot-token", "Token",
             "discord-bot-token", "EM_KEYVAULT_URI",
+            "AZURE_FUNCTIONS_ENVIRONMENT",
         }, actual);
     }
 

@@ -90,10 +90,15 @@ it does nothing.
   the vault with its managed identity, which needs the **Key Vault Secrets
   Officer** role on that vault (it reads, writes and deletes the secret). Both
   are infrastructure steps to do once in Azure; nothing in this repository sets
-  them up.
+  them up. Without that setting (or with one that is not an `https://` address)
+  the API refuses to store a token at all, logs an error naming
+  `EM_KEYVAULT_URI`, and the page says the token was not saved: in Azure the
+  token is never kept in Table Storage.
 - **Locally**: without `EM_KEYVAULT_URI` the token is kept in plain text in the
-  `DiscordBotToken` table of local storage (Azurite). This is for development
-  only, and the API logs a warning the first time it uses that table.
+  `DiscordBotToken` table of local storage (Azurite), but only when
+  `AZURE_FUNCTIONS_ENVIRONMENT` is `Development`, which `func start` sets. This
+  is for development only, and the API logs a warning the first time it uses
+  that table.
 
 The server and channel ids and the Automation switch are kept in the
 `DiscordSettings` table. They are not secret.

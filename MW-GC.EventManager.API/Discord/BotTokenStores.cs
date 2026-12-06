@@ -99,8 +99,31 @@ internal sealed class KeyVaultBotTokenStore(SecretClient secrets) : IBotTokenSto
 }
 
 /// <summary>
+/// The store when no usable Key Vault is configured outside Development: <c>EM_KEYVAULT_URI</c> is missing, or is not
+/// an https address. It fails closed: it never writes a token anywhere, so saving one is refused (the route answers
+/// 500), and it reads as no token stored. It logs <see cref="Error"/> once, when the app first uses it.
+/// </summary>
+internal sealed class UnconfiguredBotTokenStore : IBotTokenStore
+{
+    public const string Error =
+        "The Discord bot token cannot be stored: EM_KEYVAULT_URI is not set to the Key Vault's https address, and outside " +
+        "the Development environment the token is never kept in Table Storage. Set EM_KEYVAULT_URI on the Function App.";
+
+    public UnconfiguredBotTokenStore(ILogger<UnconfiguredBotTokenStore> logger) => logger.LogError(Error);
+
+    public Task<string?> GetAsync(CancellationToken ct) => Task.FromResult<string?>(null);
+
+    public Task<bool> IsSetAsync(CancellationToken ct) => Task.FromResult(false);
+
+    public Task SetAsync(string token, CancellationToken ct) => throw new InvalidOperationException(Error);
+
+    public Task ClearAsync(CancellationToken ct) => Task.CompletedTask;
+}
+
+/// <summary>
 /// The development store: one row of its own table (<c>DiscordBotToken</c>), apart from the settings row, used when
-/// <c>EM_KEYVAULT_URI</c> is not set (local Azurite and tests). It keeps the token as plain text in Table Storage, so
+/// <c>EM_KEYVAULT_URI</c> is not set in the Development environment (a local stack, where <c>func start</c> sets
+/// <c>AZURE_FUNCTIONS_ENVIRONMENT</c> to Development, and tests). It keeps the token as plain text in Table Storage, so
 /// it is for development only. The app creates it once, the first time a Discord route runs, and it then logs
 /// <see cref="Warning"/>: a line logged while the Functions worker starts does not reach the host's log (seen on a
 /// local stack), while a line logged during a request does.

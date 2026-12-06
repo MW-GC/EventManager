@@ -12,23 +12,33 @@ namespace MW_GC.EventManager.API.Discord;
 /// </summary>
 internal static class DiscordRegistration
 {
+    /// <summary>The Functions host's environment setting. <c>func start</c> sets it to <c>Development</c>; Azure does not.</summary>
+    public const string EnvironmentVariable = "AZURE_FUNCTIONS_ENVIRONMENT";
+
     /// <summary>
-    /// The token store is chosen by <paramref name="keyVaultUri"/> (the <c>EM_KEYVAULT_URI</c> app setting): Key Vault
-    /// with the app's managed identity when it is set, otherwise the development table, which logs
-    /// <see cref="TableBotTokenStore.Warning"/> once, when it is first created.
+    /// The token store is chosen by <paramref name="keyVaultUri"/> (the <c>EM_KEYVAULT_URI</c> app setting) and
+    /// <paramref name="environment"/> (<see cref="EnvironmentVariable"/>): Key Vault with the app's managed identity when
+    /// the setting is an https address. With no setting, the plain-text development table only in the Development
+    /// environment (it logs <see cref="TableBotTokenStore.Warning"/> once, when it is first created). Anywhere else, or
+    /// with a setting that is not an https address, the store fails closed: it refuses to store a token, so a missing
+    /// setting in Azure can never put the token in Table Storage.
     /// </summary>
-    public static IServiceCollection AddDiscord(this IServiceCollection services, string? keyVaultUri)
+    public static IServiceCollection AddDiscord(this IServiceCollection services, string? keyVaultUri, string? environment)
     {
         services.AddSingleton(sp => new DiscordSettingsStore(sp.GetRequiredService<TableServiceClient>()));
-        if (string.IsNullOrWhiteSpace(keyVaultUri))
+        if (string.IsNullOrWhiteSpace(keyVaultUri)
+            && string.Equals(environment?.Trim(), "Development", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IBotTokenStore>(sp => new TableBotTokenStore(
                 sp.GetRequiredService<TableServiceClient>(), sp.GetRequiredService<ILogger<TableBotTokenStore>>()));
         }
+        else if (Uri.TryCreate(keyVaultUri?.Trim(), UriKind.Absolute, out var vault) && vault.Scheme == Uri.UriSchemeHttps)
+        {
+            services.AddSingleton<IBotTokenStore>(_ => new KeyVaultBotTokenStore(new SecretClient(vault, new DefaultAzureCredential())));
+        }
         else
         {
-            var vault = new Uri(keyVaultUri.Trim());
-            services.AddSingleton<IBotTokenStore>(_ => new KeyVaultBotTokenStore(new SecretClient(vault, new DefaultAzureCredential())));
+            services.AddSingleton<IBotTokenStore>(sp => new UnconfiguredBotTokenStore(sp.GetRequiredService<ILogger<UnconfiguredBotTokenStore>>()));
         }
 
         services.AddHttpClient<DiscordClient>(http =>
