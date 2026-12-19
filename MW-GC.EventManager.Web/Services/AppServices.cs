@@ -29,6 +29,7 @@ public static class AppServices
         services.AddScoped<SeriesService>();
         services.AddScoped<EventMetricsClient>();
         services.AddScoped<CommentClient>();
+        services.AddScoped<DiscordSettingsClient>();
         services.AddScoped<FocusReturn>();
         return services;
     }

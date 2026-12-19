@@ -22,8 +22,23 @@ internal static class RouteFailures
     private static readonly HashSet<string> TooLargeCodes =
         new(StringComparer.Ordinal) { "EntityTooLarge", "PropertyValueTooLarge", "RequestBodyTooLarge" };
 
-    public static async Task<IActionResult> RunAsync(
-        ILogger logger, string operation, CancellationToken ct, Func<Task<IActionResult>> route)
+    private enum Failure { Conflict, StoredValueTooLarge, TooLarge, Outage, Unexpected }
+
+    public static Task<IActionResult> RunAsync(
+        ILogger logger, string operation, CancellationToken ct, Func<Task<IActionResult>> route) =>
+        RunAsync(logger, operation, ct, route, withoutExceptionText: false);
+
+    /// <summary>
+    /// <see cref="RunAsync(ILogger, string, CancellationToken, Func{Task{IActionResult}})"/>'s status codes, bodies and
+    /// log levels, for routes whose failures may carry a secret (the Discord bot token, #304): the log line names only
+    /// the exception's type and storage status, and the exception itself (with its message) is not logged.
+    /// </summary>
+    public static Task<IActionResult> RunWithoutExceptionTextAsync(
+        ILogger logger, string operation, CancellationToken ct, Func<Task<IActionResult>> route) =>
+        RunAsync(logger, operation, ct, route, withoutExceptionText: true);
+
+    private static async Task<IActionResult> RunAsync(
+        ILogger logger, string operation, CancellationToken ct, Func<Task<IActionResult>> route, bool withoutExceptionText)
     {
         try
         {
@@ -34,32 +49,61 @@ internal static class RouteFailures
             // The caller went away; there is nobody to answer and nothing failed on our side.
             throw;
         }
-        // Storage answers a failed If-Match with 412; to the caller that is the same stale-data 409.
-        catch (RequestFailedException ex) when (ex.Status is StatusCodes.Status409Conflict or StatusCodes.Status412PreconditionFailed)
-        {
-            logger.LogWarning(ex, "{Operation} hit a storage conflict ({ErrorCode}).", operation, ex.ErrorCode);
-            return Result(StatusCodes.Status409Conflict, ConflictMessage);
-        }
-        catch (StoredValueTooLargeException ex)
-        {
-            // Refused before any write: the row would pass Table Storage's 1 MiB or 252-property limit.
-            logger.LogWarning(ex, "{Operation} was refused as too large to store ({Property}).", operation, ex.Property);
-            return Result(StatusCodes.Status413PayloadTooLarge, ex.Message);
-        }
-        catch (RequestFailedException ex) when (IsTooLarge(ex))
-        {
-            logger.LogWarning(ex, "{Operation} was refused by storage as too large ({ErrorCode}).", operation, ex.ErrorCode);
-            return Result(StatusCodes.Status413PayloadTooLarge, TooLargeMessage);
-        }
-        catch (Exception ex) when (IsOutage(ex))
-        {
-            logger.LogError(ex, "{Operation} failed because storage is unavailable.", operation);
-            return Result(StatusCodes.Status503ServiceUnavailable, UnavailableMessage);
-        }
         catch (Exception ex)
         {
-            logger.LogError(ex, "{Operation} failed unexpectedly.", operation);
-            return Result(StatusCodes.Status500InternalServerError, UnexpectedMessage);
+            var failure = Classify(ex);
+            if (withoutExceptionText)
+            {
+                var level = failure is Failure.Outage or Failure.Unexpected ? LogLevel.Error : LogLevel.Warning;
+                logger.Log(level, "{Operation} failed ({ExceptionType}, status {Status}).",
+                    operation, ex.GetType().Name, (ex as RequestFailedException)?.Status);
+            }
+            else
+            {
+                Log(logger, operation, ex, failure);
+            }
+            return failure switch
+            {
+                // Storage answers a failed If-Match with 412; to the caller that is the same stale-data 409.
+                Failure.Conflict => Result(StatusCodes.Status409Conflict, ConflictMessage),
+                // Refused before any write; the message names only the property.
+                Failure.StoredValueTooLarge => Result(StatusCodes.Status413PayloadTooLarge, ex.Message),
+                Failure.TooLarge => Result(StatusCodes.Status413PayloadTooLarge, TooLargeMessage),
+                Failure.Outage => Result(StatusCodes.Status503ServiceUnavailable, UnavailableMessage),
+                _ => Result(StatusCodes.Status500InternalServerError, UnexpectedMessage),
+            };
+        }
+    }
+
+    private static Failure Classify(Exception ex) => ex switch
+    {
+        RequestFailedException { Status: StatusCodes.Status409Conflict or StatusCodes.Status412PreconditionFailed } => Failure.Conflict,
+        // The row would pass Table Storage's 1 MiB or 252-property limit.
+        StoredValueTooLargeException => Failure.StoredValueTooLarge,
+        RequestFailedException failed when IsTooLarge(failed) => Failure.TooLarge,
+        _ when IsOutage(ex) => Failure.Outage,
+        _ => Failure.Unexpected,
+    };
+
+    private static void Log(ILogger logger, string operation, Exception ex, Failure failure)
+    {
+        switch (failure)
+        {
+            case Failure.Conflict:
+                logger.LogWarning(ex, "{Operation} hit a storage conflict ({ErrorCode}).", operation, ((RequestFailedException)ex).ErrorCode);
+                break;
+            case Failure.StoredValueTooLarge:
+                logger.LogWarning(ex, "{Operation} was refused as too large to store ({Property}).", operation, ((StoredValueTooLargeException)ex).Property);
+                break;
+            case Failure.TooLarge:
+                logger.LogWarning(ex, "{Operation} was refused by storage as too large ({ErrorCode}).", operation, ((RequestFailedException)ex).ErrorCode);
+                break;
+            case Failure.Outage:
+                logger.LogError(ex, "{Operation} failed because storage is unavailable.", operation);
+                break;
+            default:
+                logger.LogError(ex, "{Operation} failed unexpectedly.", operation);
+                break;
         }
     }
 

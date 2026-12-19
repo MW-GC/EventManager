@@ -1,0 +1,327 @@
+@page "/settings"
+@using Microsoft.FluentUI.AspNetCore.Components.Icons.Regular
+@inject DiscordSettingsClient Discord
+
+@* The Discord settings (#304): the server and channel ids, the Automation switch, the write-only bot token and the
+   connection check. Each card is its own form with its own button, so Enter in an id field saves the ids and Enter in
+   the token field saves the token, never the other. The token is never read back: the page only knows whether one is
+   stored, and the pasted text is dropped from the page as soon as the save returns. *@
+<PageHeader Title="Settings" Subtitle="Connect Event Manager to your Discord server" />
+<ApiErrorBar Message="@_loadError" OnRetry="Load" />
+
+@if (_draft is null)
+{
+    @if (_loadError is null)
+    {
+        <FluentCard AreaRestricted="false">
+            <div style="align-items: center; display: flex; gap: 12px; justify-content: center; min-height: 120px;">
+                <FluentProgressRing />
+                <FluentLabel>Loading settings...</FluentLabel>
+            </div>
+        </FluentCard>
+    }
+}
+else
+{
+    <FluentStack Orientation="Orientation.Vertical" VerticalGap="24" Style="max-width: 720px;">
+        <FluentCard AreaRestricted="false" Class="discord-ids">
+            <FluentLabel role="heading" aria-level="2" Typo="Typography.H4" Style="margin-bottom: 12px;">Discord server and channels</FluentLabel>
+            @* A plain form, not an EditForm: the page's own id rule sets each field's message and aria-invalid, as the
+               Event metrics form does; an EditContext would make Fluent write aria-invalid from its own state. *@
+            <form @onsubmit="Save" novalidate>
+                <FluentStack Orientation="Orientation.Vertical" VerticalGap="16">
+                    @foreach (var (field, label, value) in _draft.Ids())
+                    {
+                        var error = _idErrors.GetValueOrDefault(field);
+                        <div style="width: 100%;">
+                            <FluentTextField Id="@($"discord-{field}")" Label="@label" Value="@value" Immediate="true" Style="width: 100%;"
+                                             ValueChanged="@((string? v) => SetId(field, v))" Disabled="@_saving"
+                                             Placeholder="17 to 20 digits" aria-label="@(error ?? label)"
+                                             aria-invalid="@(error is null ? null : "true")" />
+                            @if (error is not null)
+                            {
+                                <div role="alert" class="field-error" style="color: var(--error); font-size: 0.85rem; margin-top: 4px;">@error</div>
+                            }
+                        </div>
+                    }
+                    <div>
+                        <FluentSwitch Value="@_draft.AutomationEnabled" ValueChanged="@((bool on) => SetAutomation(on))" Label="Automation" />
+                        <FluentLabel Typo="Typography.Body" Class="automation-hint" Style="color: var(--neutral-foreground-hint); margin-top: 4px;">
+                            @AutomationHint
+                        </FluentLabel>
+                    </div>
+                    @if (_stale)
+                    {
+                        <div role="alert" style="color: var(--error);">@StaleMessage</div>
+                        <div><FluentButton Appearance="Appearance.Outline" Loading="@_loading" Disabled="@_saving" OnClick="Load">Reload</FluentButton></div>
+                    }
+                    <ApiErrorBar Message="@_saveError" />
+                    <FluentStack Orientation="Orientation.Horizontal" VerticalAlignment="VerticalAlignment.Center" HorizontalGap="12">
+                        <FluentButton Type="ButtonType.Submit" Appearance="Appearance.Accent" Loading="@_saving" Disabled="@(_stale || _loading)"
+                                      IconStart="@(new Size16.Save())">Save</FluentButton>
+                        @if (_savedNote is not null)
+                        {
+                            <span role="status">@_savedNote</span>
+                        }
+                    </FluentStack>
+                </FluentStack>
+            </form>
+        </FluentCard>
+
+        <FluentCard AreaRestricted="false" Class="discord-token">
+            <FluentLabel role="heading" aria-level="2" Typo="Typography.H4" Style="margin-bottom: 12px;">Bot token</FluentLabel>
+            <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
+                <span class="token-status" role="status">@(_tokenSet ? "Token set" : "No token")</span>
+                @if (_tokenSet && !_replacing)
+                {
+                    <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
+                        <FluentButton Appearance="Appearance.Outline" Disabled="@_tokenBusy" OnClick="@(() => _replacing = true)">Replace</FluentButton>
+                        <FluentButton Appearance="Appearance.Outline" Loading="@_tokenBusy" OnClick="AskClear">Clear</FluentButton>
+                    </FluentStack>
+                }
+                else
+                {
+                    <form @onsubmit="SaveToken" novalidate>
+                        <FluentStack Orientation="Orientation.Vertical" VerticalGap="12">
+                            @* Never prefilled: the token is never sent to the page. *@
+                            <FluentTextField Id="discord-token" TextFieldType="TextFieldType.Password" Label="Bot token" Value="@_tokenText"
+                                             ValueChanged="@((string? v) => _tokenText = v ?? string.Empty)" Immediate="true"
+                                             Disabled="@_tokenBusy" autocomplete="new-password" Style="width: 100%;" />
+                            <FluentStack Orientation="Orientation.Horizontal" HorizontalGap="8">
+                                <FluentButton Type="ButtonType.Submit" Appearance="Appearance.Accent" Loading="@_tokenBusy">Save token</FluentButton>
+                                @if (_tokenSet)
+                                {
+                                    <FluentButton Appearance="Appearance.Neutral" Disabled="@_tokenBusy" OnClick="CancelReplace">Cancel</FluentButton>
+                                }
+                            </FluentStack>
+                        </FluentStack>
+                    </form>
+                }
+                <ApiErrorBar Message="@_tokenError" />
+                @if (_tokenNote is not null)
+                {
+                    <span role="status">@_tokenNote</span>
+                }
+            </FluentStack>
+        </FluentCard>
+
+        <FluentCard AreaRestricted="false" Class="discord-check">
+            <FluentLabel role="heading" aria-level="2" Typo="Typography.H4" Style="margin-bottom: 4px;">Connection check</FluentLabel>
+            <FluentLabel Typo="Typography.Body" Style="color: var(--neutral-foreground-hint); margin-bottom: 12px;">
+                Checks the saved settings and token against Discord. Save your changes first.
+            </FluentLabel>
+            <FluentButton Appearance="Appearance.Outline" Loading="@_checking" OnClick="Check">Check connection</FluentButton>
+            <ApiErrorBar Message="@_checkError" />
+            @if (_steps is not null)
+            {
+                <ul class="check-steps" style="list-style: none; padding: 0; margin: 12px 0 0;">
+                    @foreach (var step in _steps)
+                    {
+                        <li class="check-step" data-outcome="@step.Outcome" style="margin-bottom: 8px;">
+                            <strong>@OutcomeText(step.Outcome)</strong> <span class="check-name">@step.Name</span>: <span class="check-message">@step.Message</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </FluentCard>
+    </FluentStack>
+}
+
+@if (_confirmClear)
+{
+    <ConfirmDialog Title="Clear the bot token" Message="Remove the stored bot token? The bot stops working until a token is saved again."
+                   ConfirmText="Clear" Destructive="true" OnConfirm="ClearToken" OnCancel="@(() => _confirmClear = false)" />
+}
+
+@code {
+    public const string AutomationHint =
+        "When on, Event Manager will post the vote and close it on its own on schedule, once posting and closing the vote exist. " +
+        "Today it does nothing: posting comes with a later update.";
+    public const string StaleMessage = "These settings were changed by someone else. Reload and try again.";
+
+    // The ids and switch as typed; null until the first load succeeds.
+    private DiscordSettings? _draft;
+    private string? _eTag;
+    private bool _tokenSet;
+    private readonly Dictionary<string, string> _idErrors = [];
+    private bool _loading, _saving, _stale, _tokenBusy, _replacing, _checking, _confirmClear;
+    private string? _loadError, _saveError, _savedNote, _tokenError, _tokenNote, _checkError;
+    // The pasted token: held only until its save returns.
+    private string _tokenText = string.Empty;
+    private List<DiscordCheckStep>? _steps;
+
+    /// <summary>The pasted token is held by the page; empty once a save returned (a test reads it).</summary>
+    internal string PendingToken => _tokenText;
+
+    protected override Task OnInitializedAsync() => Load();
+
+    private async Task Load()
+    {
+        if (_loading || _saving) return;
+        _loading = true;
+        try
+        {
+            switch (await Discord.GetAsync())
+            {
+                case DiscordSettingsResult.Stored stored:
+                    Show(stored);
+                    _loadError = _saveError = _savedNote = null;
+                    _stale = false;
+                    break;
+                case DiscordSettingsResult.Failed failed:
+                    _loadError = $"Settings could not be loaded. {failed.Error}";
+                    break;
+            }
+        }
+        finally { _loading = false; }
+    }
+
+    private void Show(DiscordSettingsResult.Stored stored)
+    {
+        _draft = new DiscordSettings
+        {
+            GuildId = stored.Settings.GuildId,
+            AnnouncementChannelId = stored.Settings.AnnouncementChannelId,
+            PollChannelId = stored.Settings.PollChannelId,
+            AutomationEnabled = stored.Settings.AutomationEnabled,
+        };
+        _eTag = stored.ETag;
+        _tokenSet = stored.Settings.TokenStatus == DiscordTokenStatus.Set;
+        _idErrors.Clear();
+    }
+
+    private void SetId(string field, string? value)
+    {
+        value ??= string.Empty;
+        switch (field)
+        {
+            case nameof(DiscordSettings.GuildId): _draft!.GuildId = value; break;
+            case nameof(DiscordSettings.AnnouncementChannelId): _draft!.AnnouncementChannelId = value; break;
+            default: _draft!.PollChannelId = value; break;
+        }
+        _idErrors.Remove(field);
+        _savedNote = null;
+    }
+
+    private void SetAutomation(bool on)
+    {
+        _draft!.AutomationEnabled = on;
+        _savedNote = null;
+    }
+
+    private async Task Save()
+    {
+        if (_saving || _loading || _stale || _draft is null) return;
+        _idErrors.Clear();
+        foreach (var (field, message) in _draft.Validate()) _idErrors[field] = message;
+        if (_idErrors.Count > 0) return;
+
+        _saving = true;
+        _saveError = _savedNote = null;
+        try
+        {
+            switch (await Discord.SaveAsync(_draft, _eTag))
+            {
+                case DiscordSettingsResult.Stored stored:
+                    Show(stored);
+                    _savedNote = "Settings saved.";
+                    break;
+                case DiscordSettingsResult.Stale:
+                    // Someone else saved first. Keep what was typed; Reload reads their settings.
+                    _stale = true;
+                    break;
+                case DiscordSettingsResult.Failed failed:
+                    _saveError = $"The settings were not saved. {failed.Error}";
+                    break;
+            }
+        }
+        finally { _saving = false; }
+    }
+
+    private async Task SaveToken()
+    {
+        if (_tokenBusy) return;
+        if (string.IsNullOrWhiteSpace(_tokenText))
+        {
+            _tokenError = "Paste the bot token first.";
+            return;
+        }
+        _tokenBusy = true;
+        _tokenError = _tokenNote = null;
+        try
+        {
+            var error = await Discord.SaveTokenAsync(_tokenText.Trim());
+            if (error is null)
+            {
+                _tokenSet = true;
+                _replacing = false;
+                _tokenNote = "Token saved.";
+            }
+            else
+            {
+                _tokenError = $"The token was not saved. {error} Paste it again.";
+            }
+        }
+        finally
+        {
+            // The pasted value leaves the page as soon as the save returns, saved or not.
+            _tokenText = string.Empty;
+            _tokenBusy = false;
+        }
+    }
+
+    private void CancelReplace()
+    {
+        _tokenText = string.Empty;
+        _replacing = false;
+        _tokenError = null;
+    }
+
+    private void AskClear()
+    {
+        if (!_tokenBusy) _confirmClear = true;
+    }
+
+    private async Task ClearToken()
+    {
+        _confirmClear = false;
+        if (_tokenBusy) return;
+        _tokenBusy = true;
+        _tokenError = _tokenNote = null;
+        try
+        {
+            var error = await Discord.ClearTokenAsync();
+            if (error is null)
+            {
+                _tokenSet = false;
+                _tokenNote = "Token cleared.";
+            }
+            else
+            {
+                _tokenError = $"The token was not cleared. {error}";
+            }
+        }
+        finally { _tokenBusy = false; }
+    }
+
+    private async Task Check()
+    {
+        if (_checking) return;
+        _checking = true;
+        _checkError = null;
+        try
+        {
+            var (steps, error) = await Discord.CheckAsync();
+            _steps = steps;
+            _checkError = error is null ? null : $"The check could not run. {error}";
+        }
+        finally { _checking = false; }
+    }
+
+    private static string OutcomeText(DiscordCheckOutcome outcome) => outcome switch
+    {
+        DiscordCheckOutcome.Ok => "OK",
+        DiscordCheckOutcome.Failed => "Failed",
+        _ => "Not checked",
+    };
+}

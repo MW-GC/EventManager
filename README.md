@@ -201,6 +201,8 @@ against the local emulator, never against a deployed Static Web App.
   create duplicate events.
 - [Customized event create retries](docs/event-create-retries.md) — moved;
   points to the idempotent creates guide.
+- [Discord setup](docs/discord-setup.md) — create the bot, invite it, and
+  connect it on the Settings page (token, ids, connection check).
 - Agent guides: [issue tracker](docs/agents/issue-tracker.md),
   [triage labels](docs/agents/triage-labels.md) and
   [domain docs](docs/agents/domain.md).
