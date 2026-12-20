@@ -43,11 +43,13 @@ internal sealed record DiscordCloseOutcome(DiscordCloseResult Result, DiscordPos
 /// poll has ended and Discord's final tally is done (<c>is_finalized</c>), by Discord's answer ids through the stored
 /// answer map. Most votes wins; a tie is drawn at random; no votes picks nobody and the Event keeps its Selections.
 /// <para>
-/// Safe to repeat after a crash at any step, with one result message in all: (1) read the results; (2) pick, and
-/// store the pick on the row, so a repeat never draws again; (3) set the Event's Winner, conditional on the Event's
+/// Safe to repeat after a crash at any step: (1) read the results; (2) pick, and store the pick on the row, so a
+/// repeat never draws again and the winner never changes; (3) set the Event's Winner, conditional on the Event's
 /// ETag (a Winner chosen by hand meanwhile stays); (4) post the result message with its own nonce and
-/// <c>enforce_nonce</c>, so a resend within Discord's window returns the first message; (5) store its id and the
-/// closed time. A closed row is never touched again and makes no Discord call.
+/// <c>enforce_nonce</c>, so a resend within Discord's nonce window (a few minutes) returns the first message; (5)
+/// store its id and the closed time. One result message is guaranteed only for a repeat inside that window: if the
+/// message was posted but its id not stored, a later repeat (the timer's, 15 minutes on) can post it a second time,
+/// and an admin can delete the extra one. A closed row is never touched again and makes no Discord call.
 /// </para>
 /// </summary>
 internal sealed class DiscordVoteService(
@@ -154,7 +156,7 @@ internal sealed class DiscordVoteService(
         return await PostResultAsync(row, evt, ct);
     }
 
-    // Steps 4 and 5. The same nonce on every try: a resend Discord already saw returns the message it created.
+    // Steps 4 and 5. The same nonce on every try: a resend inside Discord's nonce window returns the message it created.
     private async Task<DiscordCloseOutcome> PostResultAsync(DiscordPostEntity row, EventEntity evt, CancellationToken ct)
     {
         var text = $"The vote for {AnnouncementText.Escape(evt.Name)} is closed: {AnnouncementText.Escape(row.PickedName)} wins " +

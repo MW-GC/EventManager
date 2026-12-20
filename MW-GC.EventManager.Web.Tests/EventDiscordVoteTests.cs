@@ -190,6 +190,41 @@ public sealed class EventDiscordVoteTests : IDisposable
         Assert.IsNull(Result(cut));
     }
 
+    // The API's "another close is running" answer carries only the message, no stored post: the panel stays as it was.
+    [TestMethod]
+    public async Task ABusy409WithoutThePost_KeepsThePanelAsItWas_AndShowsTheMessage()
+    {
+        const string busy = "Another close of this vote is running. Try again in a minute.";
+        api.Json(HttpMethod.Get, PostPath, Posted());
+        api.On(HttpMethod.Post, ClosePath, () => Answer(HttpStatusCode.Conflict, new DiscordPost { EventId = EventId, Message = busy }));
+        var cut = Render();
+        var status = cut.Find(".discord-post-status").TextContent.Trim();
+
+        await CloseButton(cut)!.ClickAsync(new());
+
+        cut.WaitForAssertion(() => Assert.AreEqual(busy, Error(cut)));
+        Assert.AreEqual(status, cut.FindAll(".discord-post-status").SingleOrDefault()?.TextContent.Trim(), "the status line stays");
+        Assert.AreEqual("Post again (replace)", cut.FindAll("fluent-button").First().TextContent.Trim());
+        Assert.IsNotNull(CloseButton(cut), "the close button is still offered");
+        Assert.IsNull(Result(cut));
+    }
+
+    [TestMethod]
+    public async Task A409WithAClosedStoredPost_ReplacesThePanelsPost()
+    {
+        const string message = "The vote was already closed on 2027-03-02 12:00 UTC.";
+        api.Json(HttpMethod.Get, PostPath, Posted());
+        api.On(HttpMethod.Post, ClosePath, () => Answer(HttpStatusCode.Conflict,
+            Posted(closedAt: PostedAt.AddDays(1), winner: "Brawl: Stock Battle", votes: 4, message: message)));
+        var cut = Render();
+
+        await CloseButton(cut)!.ClickAsync(new());
+
+        cut.WaitForAssertion(() => Assert.AreEqual("The vote is closed: Brawl: Stock Battle wins (4 votes).", Result(cut)));
+        Assert.AreEqual(message, Error(cut));
+        Assert.IsNull(CloseButton(cut), "the closed post replaced the open one");
+    }
+
     [TestMethod]
     public async Task AlreadyClosed_ShowsTheStoredResult_AndTheMessage()
     {

@@ -94,8 +94,9 @@
         return SendAsync(replace: true);
     }
 
-    // #306: closes the vote and picks the winner. A 409 is a vote closed before (its result is shown) or one Discord
-    // is still counting (the button stays); a failure keeps what is posted.
+    // #306: closes the vote and picks the winner. A 409 is a vote closed before (its result is shown), one Discord
+    // is still counting (the button stays), or another close running (its answer has no post, so the panel stays); a
+    // failure keeps what is posted.
     private async Task CloseVote()
     {
         if (_busy || _closing || _loading) return;
@@ -111,7 +112,7 @@
                     _post = stored.Post;
                     break;
                 case DiscordPostResult.Conflict conflict:
-                    _post = conflict.Post;
+                    if (conflict.Post is { PostedAt: not null }) _post = conflict.Post;
                     _error = conflict.Post.Message;
                     break;
                 case DiscordPostResult.Failed failed:

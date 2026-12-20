@@ -233,7 +233,7 @@ public sealed class DiscordVoteCloseTests
     }
 
     [TestMethod]
-    public async Task NoLogLineCarriesTheToken()
+    public async Task NoLogLineOrMessage_CarriesTheToken()
     {
         var e = await h.SeedPolledAsync();
         h.PollShows([(7, 2)]);

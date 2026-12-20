@@ -187,7 +187,10 @@ the Event already has a Winner, its vote is not used. If someone picks a Winner
 by hand while the vote is closing, that Winner stays and no message is posted.
 
 A close that stops halfway (Discord or storage failing) is finished by the next
-close, with the same winner and still one message.
+close, always with the same winner. If the result message was posted but not
+stored, a close within Discord's nonce window (a few minutes) still gives one
+message; a later one, such as the next automatic check, can post it a second
+time, and you can delete the extra one in Discord.
 
 **Close votes automatically** (Settings) checks every 15 minutes, in UTC. It
 closes every vote whose poll Discord has ended (24 hours before the Event
