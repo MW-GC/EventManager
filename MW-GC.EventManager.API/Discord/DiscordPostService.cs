@@ -64,7 +64,7 @@ internal sealed class DiscordPostService(
 
     public async Task<DiscordPostOutcome> PostAsync(Guid eventId, bool replace, CancellationToken ct)
     {
-        if (await events.GetAsync(eventId, ct) is not { } evt) return new(DiscordPostResult.EventNotFound, null, "No Event with that id.");
+        if (await events.GetAsync(eventId, ct) is not { } evt) return NotFound();
         var now = clock.GetUtcNow();
         var existing = await posts.GetAsync(eventId, ct);
         if (existing is not null && IsClaimed(existing, now)) return InProgress(existing);
@@ -83,6 +83,11 @@ internal sealed class DiscordPostService(
             return current is { PostedAt: not null } && !replace ? Already(current) : InProgress(current);
         }
 
+        // The Event may have been deleted since the read above, its delete removing the row before this claim wrote
+        // it. Then the claim is the only trace left: it goes, and nothing is sent. A delete after this point removes
+        // the row, so the next save fails and the post stops as Lost.
+        if (await events.GetAsync(eventId, ct) is null) return await ForgetAsync(eventId);
+
         var replacing = replace && row.HasAnyMessage();
         if (replacing && await RemoveOldAsync(row, ct) is { } stopped) return stopped;
         return await PostPartsAsync(row, plan, announcementChannel!, pollChannel!, replacing, ct);
@@ -97,6 +102,23 @@ internal sealed class DiscordPostService(
                 : "Not posted yet.";
 
     private static bool IsClaimed(DiscordPostEntity row, DateTimeOffset now) => row.ClaimedAt is { } at && now - at < StaleClaimAge;
+
+    private static DiscordPostOutcome NotFound() => new(DiscordPostResult.EventNotFound, null, "No Event with that id.");
+
+    // Deletes the claim of an Event that is gone, as the Event's delete does (any ETag). Best effort, and done even
+    // when the caller has gone away: a row left behind is logged, never the exception's text.
+    private async Task<DiscordPostOutcome> ForgetAsync(Guid eventId)
+    {
+        try
+        {
+            await posts.DeleteAsync(eventId, ct: CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            logger.LogWarning("The Event {EventId} was deleted while its Discord post was claimed, and its post row could not be deleted.", eventId);
+        }
+        return NotFound();
+    }
 
     private static DiscordPostOutcome InProgress(DiscordPostEntity? row) =>
         new(DiscordPostResult.InProgress, row?.ToPost(InProgressMessage), InProgressMessage);
