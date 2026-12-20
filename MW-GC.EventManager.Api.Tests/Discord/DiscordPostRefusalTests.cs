@@ -145,7 +145,7 @@ public sealed class DiscordPostRefusalTests
     }
 
     [TestMethod]
-    public async Task NoAnswerOrLogEverCarriesTheToken()
+    public async Task NoAnswerOrLog_EverCarriesTheToken()
     {
         var e = await h.SeedEventAsync(72);
         h.Discord.Reset(PostHarness.PollMessages).Answer(PostHarness.PollMessages, HttpStatusCode.Unauthorized);

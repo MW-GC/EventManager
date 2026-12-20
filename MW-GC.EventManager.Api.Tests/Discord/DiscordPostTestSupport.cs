@@ -56,7 +56,11 @@ internal sealed class PostHarness
     /// <summary>Runs before every write to the posts table, with the kind of write ("add", "update", "delete").</summary>
     public Action<string>? BeforePostWrite { get; set; }
 
+    /// <summary>How many updates of the posts table were refused because their cancellation token was cancelled.</summary>
+    public int CancelledWrites => Volatile.Read(ref _cancelledWrites);
+
     private long _nextMessage = 900000000000000000;
+    private int _cancelledWrites;
 
     public PostHarness()
     {
@@ -174,9 +178,12 @@ internal sealed class PostHarness
                 return Task.FromResult<Response>(new StorageResponse(stored.ETag));
             });
         table.Setup(t => t.UpdateEntityAsync(It.IsAny<DiscordPostEntity>(), It.IsAny<ETag>(), TableUpdateMode.Replace, It.IsAny<CancellationToken>()))
-            .Returns((DiscordPostEntity row, ETag ifMatch, TableUpdateMode _, CancellationToken _) =>
+            .Returns((DiscordPostEntity row, ETag ifMatch, TableUpdateMode _, CancellationToken ct) =>
             {
                 BeforePostWrite?.Invoke("update");
+                // As storage does: a write whose token is cancelled is not sent, and throws.
+                if (ct.IsCancellationRequested) Interlocked.Increment(ref _cancelledWrites);
+                ct.ThrowIfCancellationRequested();
                 lock (PostRows)
                 {
                     if (!PostRows.TryGetValue(row.RowKey, out var current)) throw new RequestFailedException(404, "Missing", "ResourceNotFound", null);

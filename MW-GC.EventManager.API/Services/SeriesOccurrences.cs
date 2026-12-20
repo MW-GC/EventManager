@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Azure;
+using MW_GC.EventManager.API.Discord;
 using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Shared.Series;
 
@@ -22,7 +23,8 @@ internal sealed record Reconciled(int Created, int Updated, int Deleted, IReadOn
 internal sealed class SeriesOccurrences(
     TableStore<EventEntity> events,
     TableStore<CommentEntity> comments,
-    TableStore<EventMetricsEntity> metrics)
+    TableStore<EventMetricsEntity> metrics,
+    TableStore<DiscordPostEntity> discordPosts)
 {
     /// <summary>Text hashed for an Occurrence id; part of stored data, never change it.</summary>
     internal const string IdPrefix = "series-occurrence:";
@@ -151,16 +153,18 @@ internal sealed class SeriesOccurrences(
         return deleted;
     }
 
-    // Deletes an Occurrence if it is unchanged since it was read, and then its Event metrics row, as the Event
-    // delete does (ADR 0001). The metrics row is read first: one that has gained a value since the played check
-    // keeps the Occurrence, and the row is deleted only as it was read, so a metrics save racing this delete
-    // is never lost. False when nothing was deleted.
+    // Deletes an Occurrence if it is unchanged since it was read, and then its Event metrics row and its Discord
+    // post row, as the Event delete does (ADR 0001). The metrics row is read first: one that has gained a value
+    // since the played check keeps the Occurrence, and the row is deleted only as it was read, so a metrics save
+    // racing this delete is never lost. The Discord post row goes unconditionally (#305): an Occurrence made again
+    // on the same key gets the same id, and must not read as already posted. False when nothing was deleted.
     private async Task<bool> DeleteOneAsync(EventEntity occurrence, CancellationToken ct)
     {
         var row = await metrics.GetAsync(occurrence.Id, ct);
         if (row is not null && HasValues(row)) return false;
         if (await events.DeleteAsync(occurrence.Id, occurrence.ETag, ct) != DeleteOutcome.Deleted) return false;
         if (row is not null) await metrics.DeleteAsync(occurrence.Id, row.ETag, ct);
+        await discordPosts.DeleteAsync(occurrence.Id, ct: ct);
         return true;
     }
 

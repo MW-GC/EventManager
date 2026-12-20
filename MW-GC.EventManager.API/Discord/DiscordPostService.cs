@@ -59,6 +59,8 @@ internal sealed class DiscordPostService(
     public const string InProgressMessage = "This Event is being posted to Discord right now. Try again in a few minutes.";
     public const string LostMessage =
         "The Event's Discord post was changed or deleted while it was being posted. Check Discord, then reload the Event.";
+    public const string InterruptedMessage =
+        "The Discord post was interrupted before it was finished. Post again to add what is missing.";
 
     public async Task<DiscordPostOutcome> PostAsync(Guid eventId, bool replace, CancellationToken ct)
     {
@@ -168,7 +170,7 @@ internal sealed class DiscordPostService(
             if (!sent.Ok) return await FailAsync(row, $"Nothing was posted: the announcement failed. {sent.Message}", sent.Failure, ct);
             row.AnnouncementChannelId = announcementChannel;
             row.AnnouncementMessageId = sent.Value!.Id;
-            if (!await SaveAsync(row, ct)) return Lost(row);
+            if (await KeepAsync(row) is { } notKept) return notKept;
         }
 
         if (row.PollMessageId.Length == 0)
@@ -179,6 +181,8 @@ internal sealed class DiscordPostService(
             }
             else
             {
+                // A caller that went away sends nothing more: the claim is given up, and the next post adds the poll.
+                if (ct.IsCancellationRequested) return await InterruptedAsync(row, "the request was cancelled");
                 var nonce = DiscordPostPlan.Nonce(row.Id, 'p', row.Generation);
                 var request = new DiscordPollCreate(new DiscordPollMedia(poll.Question),
                     poll.Answers.Select(a => new DiscordPollAnswerCreate(new DiscordPollMedia(a.Text))).ToList(),
@@ -196,7 +200,7 @@ internal sealed class DiscordPostService(
 
         row.PostedAt = clock.GetUtcNow();
         row.ClaimedAt = null;
-        if (!await SaveAsync(row, ct)) return Lost(row);
+        if (await KeepAsync(row) is { } unsaved) return unsaved;
         var done = row.PollMessageId.Length > 0
             ? $"Posted the announcement and the vote. The vote closes {DiscordPostRules.VoteClosesHoursBefore} hours before the Event starts."
             : $"Posted the announcement. {row.NoPollReason}";
@@ -229,8 +233,45 @@ internal sealed class DiscordPostService(
 
     private DiscordPostOutcome Lost(DiscordPostEntity row)
     {
-        logger.LogWarning("The Discord post row of Event {EventId} changed or was deleted while posting.", row.Id);
+        logger.LogWarning("The Discord post row of Event {EventId} changed or was deleted while posting. Messages it held: " +
+            "announcement {AnnouncementMessageId} in channel {AnnouncementChannelId}, poll {PollMessageId} in channel {PollChannelId}.",
+            row.Id, row.AnnouncementMessageId, row.AnnouncementChannelId, row.PollMessageId, row.PollChannelId);
         return new(DiscordPostResult.Failed, row.ToPost(LostMessage), LostMessage);
+    }
+
+    // Stores the row right after Discord created a message. CancellationToken.None: the message exists now, so its id
+    // is stored even when the caller has gone away. Null when stored; Lost when the row changed or went; Interrupted
+    // when the write threw.
+    private async Task<DiscordPostOutcome?> KeepAsync(DiscordPostEntity row)
+    {
+        try
+        {
+            return await SaveAsync(row, CancellationToken.None) ? null : Lost(row);
+        }
+        catch (Exception ex)
+        {
+            // The exception's text is left out on purpose, as everywhere in the Discord code.
+            return await InterruptedAsync(row, ex.GetType().Name);
+        }
+    }
+
+    // A post stopped after Discord created a message: logs the ids Discord gave (not secret; never the token or an
+    // exception's text), gives the claim up as best it can, and answers Failed, so the next post adds what is missing.
+    private async Task<DiscordPostOutcome> InterruptedAsync(DiscordPostEntity row, string why)
+    {
+        logger.LogWarning("The Discord post of Event {EventId} stopped after Discord created its messages ({Why}): " +
+            "announcement {AnnouncementMessageId} in channel {AnnouncementChannelId}, poll {PollMessageId} in channel {PollChannelId}.",
+            row.Id, why, row.AnnouncementMessageId, row.AnnouncementChannelId, row.PollMessageId, row.PollChannelId);
+        row.ClaimedAt = null;
+        try
+        {
+            await SaveAsync(row, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // Best effort: the claim then ends at StaleClaimAge, and the ids are in the line above.
+        }
+        return new(DiscordPostResult.Failed, row.ToPost(InterruptedMessage), InterruptedMessage);
     }
 
     private async Task<bool> SaveAsync(DiscordPostEntity row, CancellationToken ct) =>

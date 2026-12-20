@@ -118,12 +118,13 @@ announcement**. The bot posts two messages:
 
 The vote closes 24 hours before the Event starts, so nobody has to close it
 early. Discord counts a poll's length in whole hours, at least 1 and at most 768
-(32 days). So an Event must start at least 25 hours from now. A closer Event
-gets nothing, and the page says how close it is. An Event more than 792 hours
-(33 days) away gets nothing yet either: post it later.
+(32 days). So an Event that gets the vote must start at least 25 hours from now.
+A closer one gets nothing, not even the announcement, and the page says how
+close it is. One 793 hours (just over 33 days) or more away gets nothing yet:
+post it later.
 
 An Event with fewer than 2 Selections, or whose Winner is already chosen, gets
-the announcement only, and the page says why.
+the announcement only, at any time before it starts, and the page says why.
 
 Once an Event is posted, the details say **Posted to Discord** and the date, and
 the button becomes **Post again (replace)**. Replacing asks first. It deletes
