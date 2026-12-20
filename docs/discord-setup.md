@@ -154,6 +154,13 @@ check, soonest first; the rest wait for the next check. It does nothing while
 Automation is off, no token is saved, or either channel is not saved. It uses
 the same post as the button, so it never posts an Event twice either.
 
+Automation also finishes a post that was left incomplete: one whose vote failed
+after the announcement went out, or whose first try failed. Every 15 minutes,
+while the Event is 25 hours to 7 days away, it tries again and posts only what
+is missing. There is no limit on these tries and no pause between them. A post
+that someone is posting at that moment is left alone. Events never tried come
+first in each check, so posts that keep failing never hold up a new Event.
+
 ### Where the posts are kept
 
 What was posted for each Event (the channel and message ids, when it was posted,
