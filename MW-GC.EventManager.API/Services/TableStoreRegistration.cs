@@ -1,10 +1,11 @@
 using Azure.Data.Tables;
 using Microsoft.Extensions.DependencyInjection;
+using MW_GC.EventManager.API.Discord;
 using MW_GC.EventManager.Shared.Entities;
 
 namespace MW_GC.EventManager.API.Services;
 
-/// <summary>The registration of the eight <see cref="TableStore{TEntity}"/> tables, one singleton each.</summary>
+/// <summary>The registration of the nine <see cref="TableStore{TEntity}"/> tables, one singleton each.</summary>
 internal static class TableStoreRegistration
 {
     /// <summary>
@@ -33,6 +34,9 @@ internal static class TableStoreRegistration
         // Series (#204, ADR 0002): one row per Series; its Occurrences are rows in the Events table.
         services.AddSingleton(sp =>
             new TableStore<SeriesEntity>(sp.GetRequiredService<TableServiceClient>(), TableNames.Series, TableNames.SeriesPartition));
+        // Discord posts (#305, ADR 0001): one row per Event posted to Discord, keyed by the Event id.
+        services.AddSingleton(sp =>
+            new TableStore<DiscordPostEntity>(sp.GetRequiredService<TableServiceClient>(), TableNames.DiscordPosts, TableNames.DiscordPostPartition));
         return services;
     }
 }

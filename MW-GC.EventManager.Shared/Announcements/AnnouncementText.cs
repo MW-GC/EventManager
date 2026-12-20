@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text;
 using MW_GC.EventManager.Shared.Entities;
-using MW_GC.EventManager.Web.Shared.Activities;
 
-namespace MW_GC.EventManager.Web.Shared.Events;
+namespace MW_GC.EventManager.Shared.Announcements;
 
 /// <summary>
 /// The announcement (#97): ready-to-paste Discord text for an Event, built from the Event alone (no clock, no
-/// Library, no API). A fixed template:
+/// Library, no API). The Copy announcement button copies it and the API posts the same text to Discord (#305). A
+/// fixed template:
 /// <code>
 /// **Event name**
 /// &lt;t:UNIX:F&gt;

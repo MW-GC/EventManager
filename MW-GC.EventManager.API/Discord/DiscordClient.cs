@@ -29,6 +29,9 @@ internal enum DiscordFailure
     /// <summary>Discord answered 429 and the one retry did not help, or the wait it asked for is too long.</summary>
     RateLimited,
 
+    /// <summary>Discord answered 400 to a message write (#305): it refused the payload as invalid.</summary>
+    BadPayload,
+
     /// <summary>Discord answered 5xx, or could not be reached in time.</summary>
     Transient,
 
@@ -66,8 +69,9 @@ internal sealed record DiscordPermissions([property: JsonPropertyName("permissio
 }
 
 /// <summary>
-/// The Discord REST API v10 for the bot (#304): read-only calls for the connection check. Posting, polls and
-/// scheduled events come with #305 to #307. Every request carries <c>Authorization: Bot &lt;token&gt;</c> (read from
+/// The Discord REST API v10 for the bot (#304): read-only calls for the connection check, and (#305, in
+/// <c>DiscordMessages.cs</c>) creating and deleting a message. Scheduled events come with #307. Every request carries
+/// <c>Authorization: Bot &lt;token&gt;</c> (read from
 /// <see cref="IBotTokenStore"/> for each call, so a replaced token applies at once) and the User-Agent Discord asks
 /// bots to send. The token goes only into that header: never into a URL, a log line or a message.
 /// <para>
@@ -76,7 +80,7 @@ internal sealed record DiscordPermissions([property: JsonPropertyName("permissio
 /// call fails as <see cref="DiscordFailure.RateLimited"/> at once and names the wait.
 /// </para>
 /// </summary>
-internal sealed class DiscordClient
+internal sealed partial class DiscordClient
 {
     public static readonly Uri BaseAddress = new("https://discord.com/api/v10/");
     public const string UserAgent = "DiscordBot (https://github.com/MW-GC/EventManager, 1.0)";
@@ -86,6 +90,13 @@ internal sealed class DiscordClient
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
     private const double LongestWaitSeconds = 86_400;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    // Request bodies: Discord's snake_case names come from each property's JsonPropertyName; an optional field left
+    // null is not sent at all.
+    private static readonly JsonSerializerOptions WriteJson = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
 
     private readonly HttpClient _http;
     private readonly IBotTokenStore _tokens;
@@ -140,7 +151,16 @@ internal sealed class DiscordClient
             ? GetAsync<T>(path(id, userId), what, ct)
             : Task.FromResult(DiscordResult<T>.Failed(DiscordFailure.NotFound, $"The {what} could not be read: an id is not a Discord id."));
 
-    private async Task<DiscordResult<T>> GetAsync<T>(string path, string what, CancellationToken ct) where T : class
+    private Task<DiscordResult<T>> GetAsync<T>(string path, string what, CancellationToken ct) where T : class =>
+        SendAsync<T>(HttpMethod.Get, path, null, what, ct);
+
+    /// <summary>
+    /// One call: reads the token, sends (with the one 429 retry), and reads the answer. A success with no body (a
+    /// delete's 204) is <see cref="DiscordNoContent.Instance"/> when <typeparamref name="T"/> is
+    /// <see cref="DiscordNoContent"/>. <paramref name="body"/> is serialised for each send, so a retry sends it again.
+    /// </summary>
+    private async Task<DiscordResult<T>> SendAsync<T>(HttpMethod method, string path, object? body, string what, CancellationToken ct)
+        where T : class
     {
         string? token;
         try
@@ -156,15 +176,16 @@ internal sealed class DiscordClient
 
         try
         {
-            using var response = await SendWithRetryAsync(path, token, ct);
+            using var response = await SendWithRetryAsync(() => Request(method, path, body, token), ct);
             if (response.IsSuccessStatusCode)
             {
+                if (typeof(T) == typeof(DiscordNoContent)) return DiscordResult<T>.Success((T)(object)DiscordNoContent.Instance);
                 var value = await response.Content.ReadFromJsonAsync<T>(Json, ct);
                 return value is null
                     ? DiscordResult<T>.Failed(DiscordFailure.Unexpected, $"Discord sent an empty answer for the {what}.")
                     : DiscordResult<T>.Success(value);
             }
-            return Map<T>(response, what);
+            return Map<T>(response, what, write: method != HttpMethod.Get);
         }
         catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
@@ -176,24 +197,26 @@ internal sealed class DiscordClient
         }
     }
 
-    // One send, and one more after the wait a 429 asks for (when that wait is short enough).
-    private async Task<HttpResponseMessage> SendWithRetryAsync(string path, string token, CancellationToken ct)
+    // One send, and one more after the wait a 429 asks for (when that wait is short enough). Each send builds its own
+    // request, since a request message cannot be sent twice.
+    private async Task<HttpResponseMessage> SendWithRetryAsync(Func<HttpRequestMessage> request, CancellationToken ct)
     {
-        var response = await _http.SendAsync(Request(path, token), ct);
+        var response = await _http.SendAsync(request(), ct);
         if (response.StatusCode != HttpStatusCode.TooManyRequests) return response;
 
         var wait = await RetryAfterAsync(response, ct);
         if (wait > MaxRetryDelay) return response;
         response.Dispose();
         await _delay(wait, ct);
-        return await _http.SendAsync(Request(path, token), ct);
+        return await _http.SendAsync(request(), ct);
     }
 
-    private static HttpRequestMessage Request(string path, string token)
+    private static HttpRequestMessage Request(HttpMethod method, string path, object? body, string token)
     {
-        var request = new HttpRequestMessage(HttpMethod.Get, path);
+        var request = new HttpRequestMessage(method, path);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bot", token);
         request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+        if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: WriteJson);
         return request;
     }
 
@@ -217,11 +240,21 @@ internal sealed class DiscordClient
         return DefaultRetryDelay;
     }
 
-    private static DiscordResult<T> Map<T>(HttpResponseMessage response, string what) where T : class
+    // A write (a message create or delete, #305) has two more plain answers: a 400 means Discord refused the payload,
+    // and a 429 still there after the one retry says so. A read keeps #304's wording.
+    private static DiscordResult<T> Map<T>(HttpResponseMessage response, string what, bool write) where T : class
     {
         var code = (int)response.StatusCode;
         return response.StatusCode switch
         {
+            HttpStatusCode.BadRequest when write => DiscordResult<T>.Failed(DiscordFailure.BadPayload,
+                $"Discord refused the {what} as invalid (HTTP 400). Nothing was posted for it."),
+            HttpStatusCode.TooManyRequests when write => DiscordResult<T>.Failed(DiscordFailure.RateLimited,
+                $"Discord is rate limiting the bot (429) even after one retry{WaitText(response)}. Try again later."),
+            HttpStatusCode.Forbidden when write => DiscordResult<T>.Failed(DiscordFailure.MissingAccess,
+                $"The bot may not post the {what} (403). Give it View Channel, Send Messages and Send Polls in that channel."),
+            HttpStatusCode.NotFound when write => DiscordResult<T>.Failed(DiscordFailure.NotFound,
+                $"Discord found nothing for the {what} (404): the channel or message does not exist, or the bot cannot see it."),
             HttpStatusCode.Unauthorized => DiscordResult<T>.Failed(DiscordFailure.TokenRejected,
                 "Discord rejected the bot token (401). Paste the current token from the Developer Portal."),
             HttpStatusCode.Forbidden => DiscordResult<T>.Failed(DiscordFailure.MissingAccess,

@@ -1,0 +1,114 @@
+@* #305: Post to Discord, in the Event details beside Copy announcement. Reads what is posted when it opens, then
+   offers Post to Discord (the announcement and the vote), or, once posted, "Posted to Discord <date>" and Post again
+   (replace), which asks first: a replace deletes the bot's old messages, votes included. A press while a request
+   runs is ignored; the button keeps its place and shows its spinner, so nothing moves. Every failure the API names
+   (no token, no channels, too close, Discord refused) is shown as it says it. Keyed by the Event in the dialog. *@
+@implements IDisposable
+@inject DiscordPostClient Discord
+
+<span class="discord-post" style="display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px;">
+    @if (_askReplace)
+    {
+        <span class="discord-post-question">@ReplaceQuestion</span>
+        <FluentButton Appearance="Appearance.Accent" Size="ButtonSize.Small" OnClick="Replace">Replace</FluentButton>
+        <FluentButton Appearance="Appearance.Outline" Size="ButtonSize.Small" OnClick="@(() => _askReplace = false)">Cancel</FluentButton>
+    }
+    else if (_post?.PostedAt is not null)
+    {
+        <FluentButton Appearance="Appearance.Outline" Size="ButtonSize.Small" Loading="@_busy" OnClick="AskReplace">Post again (replace)</FluentButton>
+    }
+    else
+    {
+        <FluentButton Appearance="Appearance.Outline" Size="ButtonSize.Small" Loading="@(_busy || _loading)" OnClick="Post">Post to Discord</FluentButton>
+    }
+    @if (Status is { } status)
+    {
+        <span role="status" class="discord-post-status">@status</span>
+    }
+    @if (_error is not null)
+    {
+        <span role="alert" class="discord-post-error" style="color: var(--error);">@_error</span>
+    }
+    @foreach (var note in _notes)
+    {
+        <span class="discord-post-note" style="color: var(--neutral-foreground-hint);">@note</span>
+    }
+</span>
+
+@code {
+    public const string ReplaceQuestion =
+        "Replace the Discord post? The bot deletes its announcement and vote (with any votes cast) and posts them anew.";
+
+    [Parameter, EditorRequired] public Guid EventId { get; set; }
+
+    private DiscordPost? _post;
+    private string? _error;
+    private List<string> _notes = [];
+    private bool _loading = true, _busy, _askReplace, _disposed;
+
+    // What is posted, in the page's words; null when nothing is.
+    private string? Status => _post switch
+    {
+        { PostedAt: { } at, NoPollReason.Length: > 0 } => $"Posted to Discord {at.ToLocalTime():f}. {_post.NoPollReason}",
+        { PostedAt: { } at } => $"Posted to Discord {at.ToLocalTime():f}.",
+        { AnnouncementMessageId.Length: > 0 } => "The announcement is posted, but the vote is not yet.",
+        _ => null,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var read = await Discord.GetAsync(EventId);
+        if (_disposed) return;
+        _loading = false;
+        switch (read)
+        {
+            case DiscordPostResult.Stored stored: _post = stored.Post; break;
+            case DiscordPostResult.Failed failed: _error = $"The Discord post could not be loaded. {failed.Error}"; break;
+        }
+    }
+
+    private Task Post() => SendAsync(replace: false);
+
+    private void AskReplace()
+    {
+        if (!_busy) _askReplace = true;
+    }
+
+    private Task Replace()
+    {
+        _askReplace = false;
+        return SendAsync(replace: true);
+    }
+
+    private async Task SendAsync(bool replace)
+    {
+        if (_busy || _loading) return;
+        _busy = true;
+        _error = null;
+        _notes = [];
+        try
+        {
+            var result = await Discord.PostAsync(EventId, replace);
+            if (_disposed) return;
+            switch (result)
+            {
+                case DiscordPostResult.Stored stored:
+                    _post = stored.Post;
+                    _notes = stored.Post.Notes;
+                    break;
+                case DiscordPostResult.Conflict conflict:
+                    // Already posted (it then offers Post again), or another post of it is running.
+                    _post = conflict.Post;
+                    _error = conflict.Post.Message;
+                    break;
+                case DiscordPostResult.Failed failed:
+                    if (failed.Post is { } kept) _post = kept;
+                    _error = failed.Error;
+                    break;
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    public void Dispose() => _disposed = true;
+}

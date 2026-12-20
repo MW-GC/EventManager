@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
+using MW_GC.EventManager.API.Discord;
 using MW_GC.EventManager.API.Services;
 using MW_GC.EventManager.API.Validation;
 using MW_GC.EventManager.Shared.Entities;
@@ -15,6 +16,7 @@ internal sealed class EventFunctions
     private readonly TableStore<ActivityEntity> _activities;
     private readonly TableStore<EventMetricsEntity> _metrics;
     private readonly TableStore<SeriesEntity> _series;
+    private readonly TableStore<DiscordPostEntity> _discordPosts;
     private readonly ILogger<EventFunctions> _logger;
 
     /// <param name="metrics">The Event metrics table; deleting an Event deletes its row there too.</param>
@@ -22,12 +24,14 @@ internal sealed class EventFunctions
     /// The Series table (#204): deleting an Occurrence records its key there as cancelled, so the generator
     /// never makes it again. Required, so a host without it fails to start instead of losing cancels.
     /// </param>
+    /// <param name="discordPosts">The Discord posts table (#305); deleting an Event deletes its row there too.</param>
     public EventFunctions(
         TableStore<EventEntity> store,
         TableStore<GameEntity> games,
         TableStore<ActivityEntity> activities,
         TableStore<EventMetricsEntity> metrics,
         TableStore<SeriesEntity> series,
+        TableStore<DiscordPostEntity> discordPosts,
         ILogger<EventFunctions> logger)
     {
         _store = store;
@@ -35,6 +39,7 @@ internal sealed class EventFunctions
         _activities = activities;
         _metrics = metrics;
         _series = series;
+        _discordPosts = discordPosts;
         _logger = logger;
     }
 
@@ -133,11 +138,15 @@ internal sealed class EventFunctions
         }
 
         var result = await EntityResults.DeleteAsync(_store, req, id, ct);
-        // The Event's metrics row goes with it (ADR 0001). A 204 also covers an Event that was
-        // already gone, so a retried delete removes a row an interrupted one left behind; a 409
-        // (stale If-Match) deleted nothing, so the metrics stay too.
+        // The Event's metrics row and Discord post row go with it (ADR 0001). A 204 also covers an
+        // Event that was already gone, so a retried delete removes a row an interrupted one left
+        // behind; a 409 (stale If-Match) deleted nothing, so both rows stay too. The Discord messages
+        // themselves are not deleted (#305).
         if (result is NoContentResult)
+        {
             await _metrics.DeleteAsync(id, ct: ct);
+            await _discordPosts.DeleteAsync(id, ct: ct);
+        }
         return result;
     });
 }

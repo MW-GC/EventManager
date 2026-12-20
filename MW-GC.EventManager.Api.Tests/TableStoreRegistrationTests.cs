@@ -52,6 +52,7 @@ public class TableStoreRegistrationTests
             await Probe<EventMetricsEntity>(),
             await Probe<CommentEntity>(),
             await Probe<SeriesEntity>(),
+            await Probe<API.Discord.DiscordPostEntity>(),
         };
 
         CollectionAssert.AreEqual(StoredNames.Stores, registered);
@@ -69,7 +70,7 @@ public class TableStoreRegistrationTests
         {
             typeof(TableStore<GameEntity>), typeof(TableStore<ActivityEntity>), typeof(TableStore<EventEntity>),
             typeof(TableStore<ThemeEntity>), typeof(TableStore<HolidayEntity>), typeof(TableStore<EventMetricsEntity>),
-            typeof(TableStore<CommentEntity>), typeof(TableStore<SeriesEntity>),
+            typeof(TableStore<CommentEntity>), typeof(TableStore<SeriesEntity>), typeof(TableStore<API.Discord.DiscordPostEntity>),
         }, services.Select(d => d.ServiceType).ToArray());
     }
 }

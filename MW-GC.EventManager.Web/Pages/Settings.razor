@@ -134,9 +134,11 @@ else
 }
 
 @code {
-    public const string AutomationHint =
-        "When on, Event Manager will post the vote and close it on its own on schedule, once posting and closing the vote exist. " +
-        "Today it does nothing: posting comes with a later update.";
+    public static readonly string AutomationHint =
+        $"When on, Event Manager posts each Event's announcement and vote to Discord on its own, once the Event is " +
+        $"{DiscordPostRules.AutomationWindowDays} days away or closer (and at least {DiscordPostRules.MinimumLeadHours} hours away), " +
+        $"checking every {DiscordPostRules.AutomationEveryMinutes} minutes, at most {DiscordPostRules.AutomationMaxPerRun} Events at a time. " +
+        "An Event already posted is left alone. Closing the vote comes with a later update.";
     public const string StaleMessage = "These settings were changed by someone else. Reload and try again.";
 
     // The ids and switch as typed; null until the first load succeeds.

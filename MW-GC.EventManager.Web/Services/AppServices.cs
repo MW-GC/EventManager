@@ -30,6 +30,7 @@ public static class AppServices
         services.AddScoped<EventMetricsClient>();
         services.AddScoped<CommentClient>();
         services.AddScoped<DiscordSettingsClient>();
+        services.AddScoped<DiscordPostClient>();
         services.AddScoped<FocusReturn>();
         return services;
     }

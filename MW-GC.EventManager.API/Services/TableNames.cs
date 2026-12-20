@@ -1,7 +1,7 @@
 namespace MW_GC.EventManager.API.Services;
 
 /// <summary>
-/// The table and partition name of each of the eight <see cref="TableStore{TEntity}"/> tables.
+/// The table and partition name of each of the nine <see cref="TableStore{TEntity}"/> tables.
 /// <see cref="TableStoreRegistration.AddTableStores"/> registers the stores with them. Renaming one
 /// moves stored data out of reach, so a test pins every value as a literal.
 /// </summary>
@@ -23,4 +23,6 @@ internal static class TableNames
     public const string CommentPartition = "Comment";
     public const string Series = "Series";
     public const string SeriesPartition = "Series";
+    public const string DiscordPosts = "DiscordPosts";
+    public const string DiscordPostPartition = "DiscordPost";
 }

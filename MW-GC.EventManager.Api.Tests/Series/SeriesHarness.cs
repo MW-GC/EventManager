@@ -159,10 +159,12 @@ internal sealed class SeriesHarness
         SeriesStore = series;
         Occurrences = new SeriesOccurrences(events, comments, metrics);
         SeriesApi = new SeriesFunctions(series, events, Occurrences, new ListLogger<SeriesFunctions>()) { Clock = Clock };
+        service.Setup(s => s.GetTableClient(TableNames.DiscordPosts)).Returns(TableMocks.Table(new ConcurrentDictionary<string, TableEntity>()).Object);
         EventApi = new EventFunctions(events,
             new TableStore<GameEntity>(service.Object, TableNames.Games, TableNames.GamePartition),
             new TableStore<ActivityEntity>(service.Object, TableNames.Activities, TableNames.ActivityPartition),
-            metrics, series, new ListLogger<EventFunctions>());
+            metrics, series, new TableStore<API.Discord.DiscordPostEntity>(service.Object, TableNames.DiscordPosts, TableNames.DiscordPostPartition),
+            new ListLogger<EventFunctions>());
     }
 
     private void Fail(string write, string rowKey) => Fail(FailEventWrite, write, rowKey);

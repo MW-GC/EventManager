@@ -18,7 +18,7 @@ public sealed class SettingsPageTests : SettingsPageFixture
 
         Assert.AreEqual((Guild, Announcement, Poll), (Value(page, "GuildId"), Value(page, "AnnouncementChannelId"), Value(page, "PollChannelId")));
         Assert.IsFalse(AutomationOn(page));
-        StringAssert.Contains(page.Find(".automation-hint").TextContent, "once posting and closing the vote exist");
+        StringAssert.Contains(page.Find(".automation-hint").TextContent, "once the Event is 7 days away or closer");
         Assert.IsEmpty(page.FindAll("textarea"), "no textarea on this page (#292)");
         Assert.IsEmpty(page.FindAll("fluent-text-area"), "no textarea on this page (#292)");
     }

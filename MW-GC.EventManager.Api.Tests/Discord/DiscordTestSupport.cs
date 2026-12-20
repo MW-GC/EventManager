@@ -28,8 +28,27 @@ internal static class DiscordIdsForTests
 internal sealed class FakeDiscord : HttpMessageHandler
 {
     private readonly Dictionary<string, Queue<Func<HttpResponseMessage>>> _answers = new();
+    private readonly Dictionary<string, (TaskCompletionSource Arrived, TaskCompletionSource Release)> _holds = new();
 
-    public List<(Uri Uri, HttpMethod Method, string? Authorization, string? UserAgent)> Requests { get; } = [];
+    /// <summary>Every request, with its body (#305: message creates carry one).</summary>
+    public List<(Uri Uri, HttpMethod Method, string? Authorization, string? UserAgent, string? Body)> Requests { get; } = [];
+
+    /// <summary>
+    /// Holds the next request to <paramref name="path"/> (relative to <c>/api/v10/</c>) until the test releases it:
+    /// <c>Arrived</c> completes when it comes in, and it is answered once <c>Release</c> is completed. Later requests to
+    /// the path are not held.
+    /// </summary>
+    public (TaskCompletionSource Arrived, TaskCompletionSource Release) Hold(string path)
+    {
+        var hold = (new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        _holds[path] = hold;
+        return hold;
+    }
+
+    /// <summary>The bodies sent to one path, oldest first.</summary>
+    public List<string> Bodies(string path) =>
+        Requests.Where(r => r.Uri.AbsolutePath == "/api/v10/" + path && r.Body is not null).Select(r => r.Body!).ToList();
 
     public FakeDiscord Answer(string path, HttpStatusCode status, string body = "{}", Action<HttpResponseMessage>? headers = null)
     {
@@ -45,10 +64,24 @@ internal sealed class FakeDiscord : HttpMessageHandler
 
     public FakeDiscord Json(string path, object body) => Answer(path, HttpStatusCode.OK, JsonSerializer.Serialize(body));
 
+    /// <summary>
+    /// Queues an answer built anew from each request's body (it repeats when it is the last one), such as a created
+    /// message with a fresh id that echoes the poll it was sent.
+    /// </summary>
+    public FakeDiscord Generate(string path, Func<string?, HttpResponseMessage> answer)
+    {
+        if (!_generated.TryGetValue(path, out var queue)) _generated[path] = queue = new();
+        queue.Enqueue(answer);
+        return this;
+    }
+
+    private readonly Dictionary<string, Queue<Func<string?, HttpResponseMessage>>> _generated = new();
+
     /// <summary>Forgets the answers queued for one path, so the next <see cref="Answer"/> replaces them.</summary>
     public FakeDiscord Reset(string path)
     {
         _answers.Remove(path);
+        _generated.Remove(path);
         return this;
     }
 
@@ -74,15 +107,24 @@ internal sealed class FakeDiscord : HttpMessageHandler
 
     public int Count(string path) => Requests.Count(r => r.Uri.AbsolutePath == "/api/v10/" + path);
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString(),
-            request.Headers.TryGetValues("User-Agent", out var agents) ? string.Join(" ", agents) : null));
+        var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+        lock (Requests)
+            Requests.Add((request.RequestUri!, request.Method, request.Headers.Authorization?.ToString(),
+                request.Headers.TryGetValues("User-Agent", out var agents) ? string.Join(" ", agents) : null, body));
         var path = request.RequestUri!.AbsolutePath["/api/v10/".Length..];
+        if (_holds.Remove(path, out var hold))
+        {
+            hold.Arrived.TrySetResult();
+            await hold.Release.Task;
+        }
+        if (_generated.TryGetValue(path, out var made) && made.Count > 0)
+            return (made.Count > 1 ? made.Dequeue() : made.Peek())(body);
         if (!_answers.TryGetValue(path, out var queue) || queue.Count == 0)
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"message\":\"Unknown\",\"code\":0}") });
+            return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{\"message\":\"Unknown\",\"code\":0}") };
         var answer = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
-        return Task.FromResult(answer());
+        return answer();
     }
 }
 

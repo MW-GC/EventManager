@@ -22,9 +22,11 @@ builder.Services.AddSingleton(new LikeRateLimiter(TimeProvider.System));
 builder.Services.AddSingleton<SeriesOccurrences>();
 builder.Services.AddSingleton<SeriesExtender>();
 // Discord (#304): the settings row, the bot token store (Key Vault when EM_KEYVAULT_URI is set; the plain-text table
-// only in Development; otherwise a store that refuses the token) and the REST client.
+// only in Development; otherwise a store that refuses the token) and the REST client; and the post (#305), whose
+// Discord address EM_DISCORD_API_BASE may change in Development only (a local run against a fake Discord).
 builder.Services.AddDiscord(Environment.GetEnvironmentVariable(KeyVaultBotTokenStore.UriVariable),
-    Environment.GetEnvironmentVariable(DiscordRegistration.EnvironmentVariable));
+    Environment.GetEnvironmentVariable(DiscordRegistration.EnvironmentVariable),
+    Environment.GetEnvironmentVariable(DiscordRegistration.ApiBaseVariable));
 
 builder.Build().Run();
 

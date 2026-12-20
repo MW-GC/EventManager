@@ -10,7 +10,7 @@ namespace MW_GC.EventManager.Api.Tests;
 /// </summary>
 internal static class StoredNames
 {
-    /// <summary>The eight tables behind a <see cref="TableStore{TEntity}"/>, each with its one partition.</summary>
+    /// <summary>The nine tables behind a <see cref="TableStore{TEntity}"/>, each with its one partition.</summary>
     public static readonly (string Table, string Partition)[] Stores =
     [
         ("Games", "Game"),
@@ -21,12 +21,14 @@ internal static class StoredNames
         ("EventMetrics", "Metrics"),
         ("ActivityComments", "Comment"),
         ("Series", "Series"),
+        ("DiscordPosts", "DiscordPost"),
     ];
 
-    /// <summary>Every table the API creates: the eight above and the two feedback tables.</summary>
+    /// <summary>Every table the API creates: the nine above and the two feedback tables.</summary>
     public static readonly string[] AllTables =
     [
-        "Activities", "ActivityComments", "EventMetrics", "Events", "FeedbackLikes", "FeedbackLinks", "Games", "Holidays", "Series", "Themes",
+        "Activities", "ActivityComments", "DiscordPosts", "EventMetrics", "Events", "FeedbackLikes", "FeedbackLinks", "Games", "Holidays",
+        "Series", "Themes",
     ];
 }
 
@@ -54,6 +56,8 @@ public class StoredNamesTests
             ("Comment partition", "Comment", TableNames.CommentPartition),
             ("Series table", "Series", TableNames.Series),
             ("Series partition", "Series", TableNames.SeriesPartition),
+            ("Discord posts table", "DiscordPosts", TableNames.DiscordPosts),
+            ("Discord post partition", "DiscordPost", TableNames.DiscordPostPartition),
             ("feedback links table", "FeedbackLinks", FeedbackStore.LinksTable),
             ("feedback link Event partition", "Event", FeedbackStore.EventPartition),
             ("feedback link token partition", "Token", FeedbackStore.TokenPartition),
@@ -79,11 +83,12 @@ public class StoredNamesTests
             (TableNames.EventMetrics, TableNames.EventMetricsPartition),
             (TableNames.Comments, TableNames.CommentPartition),
             (TableNames.Series, TableNames.SeriesPartition),
+            (TableNames.DiscordPosts, TableNames.DiscordPostPartition),
         }, "StoredNames.Stores");
         CollectionAssert.AreEquivalent(StoredNames.AllTables, new[]
         {
             TableNames.Games, TableNames.Activities, TableNames.Events, TableNames.Themes, TableNames.Holidays,
-            TableNames.EventMetrics, TableNames.Comments, TableNames.Series, FeedbackStore.LinksTable, FeedbackStore.LikesTable,
+            TableNames.EventMetrics, TableNames.Comments, TableNames.Series, TableNames.DiscordPosts, FeedbackStore.LinksTable, FeedbackStore.LikesTable,
         }, "StoredNames.AllTables");
     }
 }

@@ -173,6 +173,8 @@ internal sealed class LibraryHarness
     public ConcurrentDictionary<string, TableEntity> Activities { get; } = new();
     public ConcurrentDictionary<string, TableEntity> Events { get; } = new();
     public ConcurrentDictionary<string, TableEntity> EventMetrics { get; } = new();
+    /// <summary>The <c>DiscordPosts</c> table (#305): an Event delete removes the Event's row.</summary>
+    public ConcurrentDictionary<string, TableEntity> DiscordPosts { get; } = new();
     /// <summary>
     /// The whole <c>ActivityComments</c> table, keyed by partition and row key (<see cref="TableMocks.Key"/>).
     /// Read it through <see cref="StoredComments"/> and <see cref="StoredComment"/>.
@@ -248,8 +250,10 @@ internal sealed class LibraryHarness
         HolidayApi = new HolidayFunctions(new TableStore<HolidayEntity>(service.Object, TableNames.Holidays, TableNames.HolidayPartition), activities, HolidayLog);
         ActivityApi = new ActivityFunctions(activities, games, comments, ActivityLog);
         service.Setup(s => s.GetTableClient(TableNames.Series)).Returns(TableMocks.Table(new ConcurrentDictionary<string, TableEntity>()).Object);
+        service.Setup(s => s.GetTableClient(TableNames.DiscordPosts)).Returns(TableMocks.Table(DiscordPosts).Object);
         EventApi = new EventFunctions(events, games, activities, metrics,
-            new TableStore<SeriesEntity>(service.Object, TableNames.Series, TableNames.SeriesPartition), EventLog);
+            new TableStore<SeriesEntity>(service.Object, TableNames.Series, TableNames.SeriesPartition),
+            new TableStore<API.Discord.DiscordPostEntity>(service.Object, TableNames.DiscordPosts, TableNames.DiscordPostPartition), EventLog);
         EventMetricsApi = new EventMetricsFunctions(metrics, events, new FeedbackStore(service.Object), EventMetricsLog);
         CommentApi = new CommentFunctions(comments, activities, events, CommentLog);
     }

@@ -2,8 +2,8 @@
 
 Event Manager talks to Discord through a bot of its own. This page explains how
 to make that bot, invite it to your server and connect it on the Settings page.
-It covers the first part of the Discord work (#304): the settings, the token and
-a connection check. Posting and the vote come later.
+It covers the settings, the token and a connection check (#304), and posting an
+Event's announcement and vote (#305). Closing the vote comes later.
 
 ## 1. Create the application and the bot
 
@@ -78,9 +78,8 @@ permissions in the server, and in each channel with that channel's own
 settings applied). When Discord does not give an answer, the step says the
 permissions could not be verified and lists what to check by hand.
 
-**Automation** stays off. Once posting and closing the vote exist, turning it on
-will let Event Manager post the vote and close it on its own on schedule. Today
-it does nothing.
+**Automation** is off until you turn it on. See "Posting an Event" below for what
+it does.
 
 ## Where the token is kept
 
@@ -103,11 +102,77 @@ it does nothing.
 The server and channel ids and the Automation switch are kept in the
 `DiscordSettings` table. They are not secret.
 
+## Posting an Event
+
+Open an Event's **Details** and choose **Post to Discord**, next to **Copy
+announcement**. The bot posts two messages:
+
+- **The announcement**, to the announcement channel: the same text **Copy
+  announcement** copies. Discord takes at most 2000 characters in a message.
+  When an announcement is longer (only possible with very long names), the bot
+  leaves out whole lines from the end, adds a line with "…", and says so.
+- **The vote**, a native Discord poll, to the poll channel. The question names
+  the Event (at most 300 characters). There is one answer per Selection, in slot
+  order, written "Game: Activity" (at most 55 characters each; a longer one is
+  shortened with "…" and the page says which). Each voter picks one answer.
+
+The vote closes 24 hours before the Event starts, so nobody has to close it
+early. Discord counts a poll's length in whole hours, at least 1 and at most 768
+(32 days). So an Event must start at least 25 hours from now. A closer Event
+gets nothing, and the page says how close it is. An Event more than 792 hours
+(33 days) away gets nothing yet either: post it later.
+
+An Event with fewer than 2 Selections, or whose Winner is already chosen, gets
+the announcement only, and the page says why.
+
+Once an Event is posted, the details say **Posted to Discord** and the date, and
+the button becomes **Post again (replace)**. Replacing asks first. It deletes
+the bot's announcement and vote (votes already cast are lost) and then posts
+both anew. When a message cannot be deleted, nothing new is posted. A message
+someone already deleted by hand counts as deleted.
+
+No Event is posted twice. Two presses, two admins, or the button and Automation
+at the same moment still give one post: the second one is told the Event is
+already posted, or is being posted. When the vote fails after the announcement
+was posted, the announcement stays. The next **Post to Discord** posts only the
+vote.
+
+No post can ping anyone. Every message is sent with Discord's mentions turned
+off, so a name containing `@everyone` or a user mention notifies nobody.
+
+The bot uses **Send Messages** and **Send Polls** (with **View Channel**) in
+each channel. The connection check names any of them that is missing. Deleting
+its own messages needs no extra permission.
+
+### Automation
+
+With **Automation** on (Settings), Event Manager checks every 15 minutes, in
+UTC. It posts every Event that is not posted yet, starts between 25 hours and 7
+days from now, and has its Selections. It never posts more than 5 Events in one
+check, soonest first; the rest wait for the next check. It does nothing while
+Automation is off, no token is saved, or either channel is not saved. It uses
+the same post as the button, so it never posts an Event twice either.
+
+### Where the posts are kept
+
+What was posted for each Event (the channel and message ids, when it was posted,
+and which poll answer stands for which Activity, for closing the vote later) is
+kept in the `DiscordPosts` table, one row per Event, apart from the Event itself
+(ADR 0001). The table is created the first time it is used; nothing needs to be
+set up. Deleting an Event deletes its row, but **not** its messages in Discord:
+delete those by hand if you want them gone.
+
+### Running against a fake Discord (development only)
+
+`EM_DISCORD_API_BASE` points the bot at another address instead of
+`https://discord.com/api/v10/`, such as a fake Discord on your machine. It is
+honoured only when `AZURE_FUNCTIONS_ENVIRONMENT` is `Development`. Anywhere else
+it is ignored, so an app in Azure can never send the bot token to another host.
+
 ## What this part does not do
 
-- It does not post anything to Discord: no announcement, no vote.
 - It does not close a vote, pick a winner or rename a scheduled event.
-- Automation does nothing yet, whether on or off.
-- It runs no timers.
+- It never deletes Discord messages on its own: only **Post again (replace)**
+  does.
 
-Those come in the next parts of the Discord work (#305, #306, #307).
+Those come in the next parts of the Discord work (#306, #307).
