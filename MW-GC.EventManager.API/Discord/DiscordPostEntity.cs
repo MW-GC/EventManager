@@ -42,6 +42,29 @@ public sealed class DiscordPostEntity : EntityBase
     /// <summary>Counts the replaces, so the next post's nonces differ from those of the messages it replaced.</summary>
     public int Generation { get; set; }
 
+    // Closing the vote (#306): plain columns on the same row; rows written before them read as an open vote.
+
+    /// <summary>When the vote was closed (picked and posted, ended with no votes, or decided by hand); null while open.</summary>
+    public DateTimeOffset? ClosedAt { get; set; }
+
+    /// <summary>The result message in the poll channel; empty until Discord answered its create.</summary>
+    public string ResultMessageId { get; set; } = string.Empty;
+
+    /// <summary>The tie note, or why nobody was picked; empty for a clear winner.</summary>
+    public string ResultNote { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The answer the vote picked, stored before the Event's Winner is set so a repeat after a crash finishes with the
+    /// same pick and never draws again. Null when nobody was picked.
+    /// </summary>
+    public Guid? PickedActivityId { get; set; }
+
+    /// <summary>The picked answer's votes.</summary>
+    public int PickedVotes { get; set; }
+
+    /// <summary>The picked Selection as "Game: Activity", from the Event's snapshot when it was picked.</summary>
+    public string PickedName { get; set; } = string.Empty;
+
     // Methods, not properties: every public property of a row is a stored column.
     public bool HasAnyMessage() => AnnouncementMessageId.Length > 0 || PollMessageId.Length > 0;
 
@@ -64,5 +87,11 @@ public sealed class DiscordPostEntity : EntityBase
         Answers = Answers(),
         Notes = notes ?? [],
         Message = message,
+        ClosedAt = ClosedAt,
+        WinnerActivityId = PickedActivityId,
+        WinnerName = PickedName,
+        WinnerVotes = PickedVotes,
+        ResultNote = ResultNote,
+        ResultMessageId = ResultMessageId,
     };
 }

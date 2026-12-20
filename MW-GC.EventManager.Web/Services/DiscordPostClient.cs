@@ -39,6 +39,23 @@ public sealed class DiscordPostClient(HttpClient http)
         }
     }
 
+    /// <summary>
+    /// Closes the vote and picks the winner (#306): <c>POST api/events/{id}/discord-post/close</c>. A 409 (closed
+    /// before, or Discord still counting) is <see cref="DiscordPostResult.Conflict"/> with what is stored.
+    /// </summary>
+    public async Task<DiscordPostResult> CloseVoteAsync(Guid eventId)
+    {
+        try
+        {
+            using var response = await http.PostAsync(Path(eventId) + "/close", null);
+            return await ReadAsync(response);
+        }
+        catch (Exception ex) when (ApiResult.IsApiFailure(ex))
+        {
+            return new DiscordPostResult.Failed(null, ApiResult.FromException(ex));
+        }
+    }
+
     private static string Path(Guid eventId) => $"api/events/{eventId}/discord-post";
 
     private static async Task<DiscordPostResult> ReadAsync(HttpResponseMessage response)

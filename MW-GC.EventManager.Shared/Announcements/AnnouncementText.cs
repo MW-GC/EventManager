@@ -67,10 +67,12 @@ public static class AnnouncementText
         return string.Join("\n", lines);
     }
 
-    // A name as one safe run of text: no line break, no markdown, no mention. A Selection line starts "- {Game}", so
-    // the marker a name starts with (#, -, or the dot of "1.") is escaped too; inside a name those open nothing and
-    // stay as typed.
-    private static string Escape(string? name)
+    /// <summary>
+    /// A name as one safe run of text: no line break, no markdown, no mention. A Selection line starts "- {Game}", so
+    /// the marker a name starts with (#, -, or the dot of "1.") is escaped too; inside a name those open nothing and
+    /// stay as typed. The vote's result message (#306) uses it for the names it posts.
+    /// </summary>
+    public static string Escape(string? name)
     {
         var flat = (name ?? string.Empty).Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
         var start = flat.Length - flat.TrimStart().Length;

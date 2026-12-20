@@ -14,6 +14,9 @@ public sealed class DiscordSettingsEntity : EntityBase
     public string PollChannelId { get; set; } = string.Empty;
     public bool AutomationEnabled { get; set; }
 
+    /// <summary>Closing votes automatically (#306); a row saved before it reads as off.</summary>
+    public bool CloseVoteAutomation { get; set; }
+
     /// <summary>The settings as the page sees them, with the token's status (never the token).</summary>
     public DiscordSettings ToSettings(DiscordTokenStatus tokenStatus) => new()
     {
@@ -21,6 +24,7 @@ public sealed class DiscordSettingsEntity : EntityBase
         AnnouncementChannelId = AnnouncementChannelId,
         PollChannelId = PollChannelId,
         AutomationEnabled = AutomationEnabled,
+        CloseVoteAutomation = CloseVoteAutomation,
         TokenStatus = tokenStatus,
     };
 
@@ -32,6 +36,7 @@ public sealed class DiscordSettingsEntity : EntityBase
         AnnouncementChannelId = settings.AnnouncementChannelId.Trim(),
         PollChannelId = settings.PollChannelId.Trim(),
         AutomationEnabled = settings.AutomationEnabled,
+        CloseVoteAutomation = settings.CloseVoteAutomation,
     };
 }
 

@@ -44,71 +44,85 @@ internal sealed class DiscordPostTimerFunctions(
     public Task Run([TimerTrigger(Schedule, RunOnStartup = false)] TimerInfo timer, CancellationToken ct) => RunOnceAsync(ct);
 
     /// <summary>One run; returns how many Events it posted.</summary>
-    internal async Task<int> RunOnceAsync(CancellationToken ct)
+    internal Task<int> RunOnceAsync(CancellationToken ct) => DiscordTimerRun.GuardedAsync(logger, "Discord Automation", ct, async () =>
     {
-        try
+        if (await DiscordTimerRun.WhyNotAsync(settings, tokens, row => row.AutomationEnabled, "Automation is off.", ct) is { } reason)
         {
-            if (await WhyNotAsync(ct) is { } reason)
-            {
-                logger.LogInformation("Discord Automation did nothing: {Reason}", reason);
-                return 0;
-            }
-
-            var now = Clock.GetUtcNow();
-            // The Events first, then the posts: an Event posted by the button between the two reads has its row in the
-            // second read and is skipped. Either way the post's claim stops a double post.
-            var all = await events.GetAllAsync(ct);
-            var rows = (await posts.GetAllAsync(ct)).ToDictionary(p => p.Id);
-            var due = new List<(EventEntity Event, bool Retry)>();
-            foreach (var e in all)
-            {
-                var row = rows.GetValueOrDefault(e.Id);
-                // A finished post is never touched; a claimed one has a caller working on it right now.
-                if (row is not null && (row.PostedAt is not null || IsClaimed(row, now))) continue;
-                var lead = e.Date - now;
-                if (lead <= TimeSpan.Zero) continue;
-                if (lead > AutomationWindow) continue;
-                if (lead < MinimumLead)
-                    logger.LogInformation("Discord Automation skipped Event {EventId}: it starts in under {Hours} hours.", e.Id, DiscordPostRules.MinimumLeadHours);
-                else if (e.Selections.Count == 0)
-                    logger.LogInformation("Discord Automation skipped Event {EventId}: its Selections are not rolled yet.", e.Id);
-                else
-                    due.Add((e, row is not null));
-            }
-
-            var count = 0;
-            // Events never tried come before retries of incomplete posts, each group soonest first: a retry has no
-            // attempt counter or back-off, so without this five Events that keep failing would fill every run and
-            // starve a fresh Event of its post.
-            var batch = due.OrderBy(d => d.Retry).ThenBy(d => d.Event.Date).Take(DiscordPostRules.AutomationMaxPerRun).Select(d => d.Event);
-            foreach (var e in batch)
-            {
-                var outcome = await service.PostAsync(e.Id, replace: false, ct);
-                if (outcome.Result == DiscordPostResult.Posted) count++;
-                else logger.LogWarning("Discord Automation did not post Event {EventId} ({Result}): {Message}", e.Id, outcome.Result, outcome.Message);
-            }
-            if (due.Count > DiscordPostRules.AutomationMaxPerRun)
-                logger.LogInformation("Discord Automation posted {Max} Events this run; {Left} more wait for the next runs.",
-                    DiscordPostRules.AutomationMaxPerRun, due.Count - DiscordPostRules.AutomationMaxPerRun);
-            return count;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            // The exception's text is left out on purpose: a token store's exception may carry the token.
-            logger.LogError("Discord Automation failed ({ExceptionType}).", ex.GetType().Name);
+            logger.LogInformation("Discord Automation did nothing: {Reason}", reason);
             return 0;
         }
-    }
+
+        var now = Clock.GetUtcNow();
+        // The Events first, then the posts: an Event posted by the button between the two reads has its row in the
+        // second read and is skipped. Either way the post's claim stops a double post.
+        var all = await events.GetAllAsync(ct);
+        var rows = (await posts.GetAllAsync(ct)).ToDictionary(p => p.Id);
+        var due = new List<(EventEntity Event, bool Retry)>();
+        foreach (var e in all)
+        {
+            var row = rows.GetValueOrDefault(e.Id);
+            // A finished post is never touched; a claimed one has a caller working on it right now.
+            if (row is not null && (row.PostedAt is not null || IsClaimed(row, now))) continue;
+            var lead = e.Date - now;
+            if (lead <= TimeSpan.Zero) continue;
+            if (lead > AutomationWindow) continue;
+            if (lead < MinimumLead)
+                logger.LogInformation("Discord Automation skipped Event {EventId}: it starts in under {Hours} hours.", e.Id, DiscordPostRules.MinimumLeadHours);
+            else if (e.Selections.Count == 0)
+                logger.LogInformation("Discord Automation skipped Event {EventId}: its Selections are not rolled yet.", e.Id);
+            else
+                due.Add((e, row is not null));
+        }
+
+        var count = 0;
+        // Events never tried come before retries of incomplete posts, each group soonest first: a retry has no
+        // attempt counter or back-off, so without this five Events that keep failing would fill every run and
+        // starve a fresh Event of its post.
+        var batch = due.OrderBy(d => d.Retry).ThenBy(d => d.Event.Date).Take(DiscordPostRules.AutomationMaxPerRun).Select(d => d.Event);
+        foreach (var e in batch)
+        {
+            var outcome = await service.PostAsync(e.Id, replace: false, ct);
+            if (outcome.Result == DiscordPostResult.Posted) count++;
+            else logger.LogWarning("Discord Automation did not post Event {EventId} ({Result}): {Message}", e.Id, outcome.Result, outcome.Message);
+        }
+        if (due.Count > DiscordPostRules.AutomationMaxPerRun)
+            logger.LogInformation("Discord Automation posted {Max} Events this run; {Left} more wait for the next runs.",
+                DiscordPostRules.AutomationMaxPerRun, due.Count - DiscordPostRules.AutomationMaxPerRun);
+        return count;
+    });
 
     // The service's own rule: a claim younger than StaleClaimAge belongs to a caller still posting.
     private static bool IsClaimed(DiscordPostEntity row, DateTimeOffset now) =>
         row.ClaimedAt is { } at && now - at < DiscordPostService.StaleClaimAge;
+}
 
-    // Why this run does nothing, or null when it may post.
-    private async Task<string?> WhyNotAsync(CancellationToken ct)
+/// <summary>What the two Discord timers (posting #305, closing votes #306) share: the run guard and the settings check.</summary>
+internal static class DiscordTimerRun
+{
+    /// <summary>
+    /// Runs one timer pass. A failure ends it with one Error line naming only the exception's type (a token store's
+    /// exception may carry the token), and the pass counts 0.
+    /// </summary>
+    public static async Task<int> GuardedAsync(ILogger logger, string what, CancellationToken ct, Func<Task<int>> run)
+    {
+        try
+        {
+            return await run();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            // The exception's text is left out on purpose: a token store's exception may carry the token.
+            logger.LogError("{What} failed ({ExceptionType}).", what, ex.GetType().Name);
+            return 0;
+        }
+    }
+
+    /// <summary>Why a pass does nothing (its switch off, a channel not saved, no token), or null when it may run.</summary>
+    public static async Task<string?> WhyNotAsync(DiscordSettingsStore settings, IBotTokenStore tokens, Func<DiscordSettingsEntity, bool> enabled,
+        string off, CancellationToken ct)
     {
         var row = await settings.GetAsync(ct);
-        if (row is not { AutomationEnabled: true }) return "Automation is off.";
+        if (row is null || !enabled(row)) return off;
         if (!DiscordIds.IsSnowflake(row.AnnouncementChannelId) || !DiscordIds.IsSnowflake(row.PollChannelId))
             return "the announcement or poll channel is not saved.";
         if (!await tokens.IsSetAsync(ct)) return "no bot token is stored.";

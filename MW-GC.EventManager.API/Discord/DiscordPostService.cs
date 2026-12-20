@@ -168,6 +168,11 @@ internal sealed class DiscordPostService(
                 return await FailAsync(row, $"The old poll could not be deleted, so nothing new was posted. {gone.Message}", gone.Failure, ct);
             row.PollChannelId = row.PollMessageId = string.Empty;
             row.SetAnswers([]);
+            // The closed vote (#306) belonged to the deleted poll; its result message stays in Discord.
+            row.ClosedAt = null;
+            row.ResultMessageId = row.ResultNote = row.PickedName = string.Empty;
+            row.PickedActivityId = null;
+            row.PickedVotes = 0;
             // Stored at once: if the process stops here, the row still says truly what is posted.
             if (!await SaveAsync(row, ct)) return Lost(row);
         }

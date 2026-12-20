@@ -46,6 +46,8 @@ internal sealed class PostHarness
     public ListLogger<DiscordPostTimerFunctions> TimerLog { get; } = new();
     public TableStore<EventEntity> Events { get; }
     public TableStore<DiscordPostEntity> Posts { get; }
+    public DiscordSettingsStore SettingsStore { get; }
+    public DiscordClient Client { get; }
     public DiscordPostService Service { get; }
     public DiscordPostFunctions Api { get; }
     public DiscordPostTimerFunctions Timer { get; }
@@ -56,6 +58,9 @@ internal sealed class PostHarness
     /// <summary>Runs before every write to the posts table, with the kind of write ("add", "update", "delete").</summary>
     public Action<string>? BeforePostWrite { get; set; }
 
+    /// <summary>Runs before every conditional update of an Event row (#306: the Winner's write).</summary>
+    public Action? BeforeEventUpdate { get; set; }
+
     /// <summary>How many updates of the posts table were refused because their cancellation token was cancelled.</summary>
     public int CancelledWrites => Volatile.Read(ref _cancelledWrites);
 
@@ -65,16 +70,16 @@ internal sealed class PostHarness
     public PostHarness()
     {
         var service = new Mock<TableServiceClient>();
-        service.Setup(s => s.GetTableClient(TableNames.Events)).Returns(TableMocks.Table(EventRows).Object);
+        service.Setup(s => s.GetTableClient(TableNames.Events)).Returns(EventTable().Object);
         service.Setup(s => s.GetTableClient(TableNames.DiscordPosts)).Returns(PostTable().Object);
         service.Setup(s => s.GetTableClient(DiscordSettingsStore.Table)).Returns(TableMocks.Table(SettingsRows).Object);
         Events = new TableStore<EventEntity>(service.Object, TableNames.Events, TableNames.EventPartition);
         Posts = new TableStore<DiscordPostEntity>(service.Object, TableNames.DiscordPosts, TableNames.DiscordPostPartition);
-        var settings = new DiscordSettingsStore(service.Object);
-        var client = DiscordHarness.NewClient(Discord, Tokens, []);
-        Service = new DiscordPostService(Events, Posts, settings, Tokens, client, Clock, ServiceLog);
+        SettingsStore = new DiscordSettingsStore(service.Object);
+        Client = DiscordHarness.NewClient(Discord, Tokens, []);
+        Service = new DiscordPostService(Events, Posts, SettingsStore, Tokens, Client, Clock, ServiceLog);
         Api = new DiscordPostFunctions(Posts, Service, RouteLog);
-        Timer = new DiscordPostTimerFunctions(settings, Tokens, Events, Posts, Service, TimerLog) { Clock = Clock };
+        Timer = new DiscordPostTimerFunctions(SettingsStore, Tokens, Events, Posts, Service, TimerLog) { Clock = Clock };
         Settings();
         Discord.Generate(AnnouncementMessages, _ => Created(Announcement, null));
         Discord.Generate(PollMessages, body => Created(Poll, body));
@@ -85,12 +90,13 @@ internal sealed class PostHarness
 
     public static string Message(string channel, string id) => $"channels/{channel}/messages/{id}";
 
-    /// <summary>Saves the settings row: both channels and Automation as given.</summary>
-    public void Settings(string announcement = Announcement, string poll = Poll, bool automation = false) =>
+    /// <summary>Saves the settings row: both channels, Automation and closing votes automatically (#306) as given.</summary>
+    public void Settings(string announcement = Announcement, string poll = Poll, bool automation = false, bool closeVote = false) =>
         SettingsRows[DiscordSettingsStore.RowId.ToString("D")] = new DiscordSettingsEntity
         {
             Id = DiscordSettingsStore.RowId, PartitionKey = DiscordSettingsStore.Partition, GuildId = Guild,
-            AnnouncementChannelId = announcement, PollChannelId = poll, AutomationEnabled = automation, ETag = TableMocks.NextETag(),
+            AnnouncementChannelId = announcement, PollChannelId = poll, AutomationEnabled = automation, CloseVoteAutomation = closeVote,
+            ETag = TableMocks.NextETag(),
         };
 
     /// <summary>Stores an Event <paramref name="hoursAhead"/> hours from <see cref="Now"/> with one Selection per pair.</summary>
@@ -156,6 +162,26 @@ internal sealed class PostHarness
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     }
 
+    // The Events table as TableMocks keeps it, with the BeforeEventUpdate hook in front of its conditional update.
+    private Mock<TableClient> EventTable()
+    {
+        var table = TableMocks.Table(EventRows);
+        table.Setup(t => t.UpdateEntityAsync(It.IsAny<TableEntity>(), It.IsAny<ETag>(), TableUpdateMode.Replace, It.IsAny<CancellationToken>()))
+            .Returns((TableEntity row, ETag ifMatch, TableUpdateMode _, CancellationToken _) =>
+            {
+                BeforeEventUpdate?.Invoke();
+                lock (EventRows)
+                {
+                    if (!EventRows.TryGetValue(row.RowKey, out var current)) throw new RequestFailedException(404, "Missing", "ResourceNotFound", null);
+                    if (ifMatch != ETag.All && ifMatch != current.ETag) throw new RequestFailedException(412, "Stale", "UpdateConditionNotSatisfied", null);
+                    row.ETag = TableMocks.NextETag();
+                    EventRows[row.RowKey] = row;
+                    return Task.FromResult<Response>(new StorageResponse(row.ETag));
+                }
+            });
+        return table;
+    }
+
     // The DiscordPosts table: copies in and out, conditional writes, and the BeforePostWrite hook.
     private Mock<TableClient> PostTable()
     {
@@ -210,6 +236,8 @@ internal sealed class PostHarness
         AnnouncementChannelId = row.AnnouncementChannelId, AnnouncementMessageId = row.AnnouncementMessageId,
         PollChannelId = row.PollChannelId, PollMessageId = row.PollMessageId, PostedAt = row.PostedAt, ClaimedAt = row.ClaimedAt,
         NoPollReason = row.NoPollReason, PollAnswers = row.PollAnswers, Generation = row.Generation,
+        ClosedAt = row.ClosedAt, ResultMessageId = row.ResultMessageId, ResultNote = row.ResultNote,
+        PickedActivityId = row.PickedActivityId, PickedVotes = row.PickedVotes, PickedName = row.PickedName,
     };
 }
 
