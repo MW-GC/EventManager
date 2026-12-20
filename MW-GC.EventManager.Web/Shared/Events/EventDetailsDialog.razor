@@ -45,6 +45,7 @@
                 {
                     <span role="alert" style="color: var(--error);">@_announcementError</span>
                 }
+                <EventDiscordPost @key="_detailEvent.Id" EventId="_detailEvent.Id" />
             </FluentStack>
             @if (_feedbackLink is not null)
             {

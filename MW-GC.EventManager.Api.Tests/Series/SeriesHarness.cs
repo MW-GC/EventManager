@@ -40,6 +40,9 @@ internal sealed class SeriesHarness
     public ConcurrentDictionary<string, TableEntity> Metrics { get; } = new();
     public ConcurrentDictionary<string, ITableEntity> CommentRows { get; } = new();
 
+    /// <summary>The <c>DiscordPosts</c> rows (#305), by Event id: the Event delete and the Series' Occurrence deletes remove them.</summary>
+    public ConcurrentDictionary<string, TableEntity> DiscordPosts { get; } = new();
+
     public Mock<TableClient> EventTable { get; }
     public Mock<TableClient> SeriesTable { get; }
 
@@ -156,13 +159,15 @@ internal sealed class SeriesHarness
         var series = new TableStore<SeriesEntity>(service.Object, TableNames.Series, TableNames.SeriesPartition);
         var comments = new TableStore<CommentEntity>(service.Object, TableNames.Comments, TableNames.CommentPartition);
         var metrics = new TableStore<EventMetricsEntity>(service.Object, TableNames.EventMetrics, TableNames.EventMetricsPartition);
+        service.Setup(s => s.GetTableClient(TableNames.DiscordPosts)).Returns(TableMocks.Table(DiscordPosts).Object);
+        var discordPosts = new TableStore<API.Discord.DiscordPostEntity>(service.Object, TableNames.DiscordPosts, TableNames.DiscordPostPartition);
         SeriesStore = series;
-        Occurrences = new SeriesOccurrences(events, comments, metrics);
+        Occurrences = new SeriesOccurrences(events, comments, metrics, discordPosts);
         SeriesApi = new SeriesFunctions(series, events, Occurrences, new ListLogger<SeriesFunctions>()) { Clock = Clock };
         EventApi = new EventFunctions(events,
             new TableStore<GameEntity>(service.Object, TableNames.Games, TableNames.GamePartition),
             new TableStore<ActivityEntity>(service.Object, TableNames.Activities, TableNames.ActivityPartition),
-            metrics, series, new ListLogger<EventFunctions>());
+            metrics, series, discordPosts, new ListLogger<EventFunctions>());
     }
 
     private void Fail(string write, string rowKey) => Fail(FailEventWrite, write, rowKey);

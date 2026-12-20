@@ -36,7 +36,9 @@ public abstract class FeedbackTestBase
         var metrics = new TableStore<EventMetricsEntity>(service.Object, "EventMetrics", "Metrics");
         service.Setup(s => s.GetTableClient(TableNames.Series)).Returns(TableMocks.Table(new ConcurrentDictionary<string, TableEntity>()).Object);
         var series = new TableStore<SeriesEntity>(service.Object, TableNames.Series, TableNames.SeriesPartition);
-        _eventApi = new EventFunctions(events, null!, null!, metrics, series, new ListLogger<EventFunctions>());
+        service.Setup(s => s.GetTableClient(TableNames.DiscordPosts)).Returns(TableMocks.Table(new ConcurrentDictionary<string, TableEntity>()).Object);
+        var discordPosts = new TableStore<API.Discord.DiscordPostEntity>(service.Object, TableNames.DiscordPosts, TableNames.DiscordPostPartition);
+        _eventApi = new EventFunctions(events, null!, null!, metrics, series, discordPosts, new ListLogger<EventFunctions>());
         _api = new FeedbackFunctions(new FeedbackStore(service.Object), events, new LikeRateLimiter(_time), new ListLogger<FeedbackFunctions>());
     }
 

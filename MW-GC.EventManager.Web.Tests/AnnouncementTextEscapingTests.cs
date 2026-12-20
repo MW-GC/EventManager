@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using MW_GC.EventManager.Shared.Entities;
 using MW_GC.EventManager.Shared.Models;
-using MW_GC.EventManager.Web.Shared.Events;
+using MW_GC.EventManager.Shared.Announcements;
 
 namespace MW_GC.EventManager.Web.Tests;
 

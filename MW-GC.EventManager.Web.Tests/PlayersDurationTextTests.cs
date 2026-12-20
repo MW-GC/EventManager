@@ -1,4 +1,4 @@
-using MW_GC.EventManager.Web.Shared.Activities;
+using MW_GC.EventManager.Shared.Announcements;
 
 namespace MW_GC.EventManager.Web.Tests;
 

@@ -1,10 +1,11 @@
 using System.Globalization;
 
-namespace MW_GC.EventManager.Web.Shared.Activities;
+namespace MW_GC.EventManager.Shared.Announcements;
 
 /// <summary>
 /// The one wording of an Activity's players and duration (#98), shared by everything that shows them (the Event
-/// details dialog and the announcement text). Each returns null when there is nothing to show.
+/// details dialog and the announcement text, which the API posts to Discord too, #305). Each returns null when there
+/// is nothing to show.
 /// </summary>
 public static class PlayersDurationText
 {

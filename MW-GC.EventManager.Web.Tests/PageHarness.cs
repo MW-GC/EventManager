@@ -25,6 +25,7 @@ internal sealed class PageHarness : IDisposable
         _context.Services.AddSingleton(new SeriesService(http));
         _context.Services.AddSingleton(new EventMetricsClient(http));
         _context.Services.AddSingleton(new CommentClient(http));
+        _context.Services.AddSingleton(new DiscordPostClient(http));
         _context.Services.AddScoped<FocusReturn>();
     }
 
