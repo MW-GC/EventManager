@@ -43,7 +43,7 @@ public sealed class DiscordConnectionCheckTests
         Assert.AreEqual("Signed in as EventBot.", Step(steps, "Token accepted").Message);
         Assert.AreEqual("Found the server Game Club.", Step(steps, "Server reachable").Message);
         Assert.AreEqual("Found #votes.", Step(steps, "Poll channel reachable").Message);
-        Assert.AreEqual("The bot has View Channel, Send Messages, Send Polls, Embed Links.", Step(steps, "Poll channel permissions").Message);
+        Assert.AreEqual("The bot has View Channel, Send Messages, Send Polls, Embed Links, Read Message History.", Step(steps, "Poll channel permissions").Message);
         Assert.AreEqual("The bot has Manage Events.", Step(steps, "Server permissions").Message);
     }
 
@@ -83,7 +83,7 @@ public sealed class DiscordConnectionCheckTests
             .Reset($"channels/{Announcement}/permissions/member/{Bot}")
             .Json($"channels/{Announcement}/permissions/member/{Bot}", new { permissions = (Bits.AllChannel & ~Bits.EmbedLinks).ToString() })
             .Reset($"channels/{Poll}/permissions/member/{Bot}")
-            .Json($"channels/{Poll}/permissions/member/{Bot}", new { permissions = (Bits.ViewChannel | Bits.EmbedLinks).ToString() });
+            .Json($"channels/{Poll}/permissions/member/{Bot}", new { permissions = (Bits.ViewChannel | Bits.EmbedLinks | Bits.ReadMessageHistory).ToString() });
 
         var steps = await Check();
 

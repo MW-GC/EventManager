@@ -25,6 +25,9 @@ public sealed class DiscordSettings
     /// <summary>Off until an admin turns it on. Nothing runs on its own while it is off.</summary>
     public bool AutomationEnabled { get; set; }
 
+    /// <summary>Closing votes automatically (#306): off until an admin turns it on.</summary>
+    public bool CloseVoteAutomation { get; set; }
+
     public DiscordTokenStatus TokenStatus { get; init; }
 
     /// <summary>The message for every id that is not empty and not a Discord id, by field; empty when all are fine.</summary>

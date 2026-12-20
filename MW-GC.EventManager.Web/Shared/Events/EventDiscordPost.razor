@@ -1,4 +1,6 @@
-@* #305: Post to Discord, in the Event details beside Copy announcement. Reads what is posted when it opens, then
+@* #305: Post to Discord, in the Event details beside Copy announcement. #306: once a poll is posted and its vote is
+   open, Close the vote and pick the winner; a closed vote shows its result line (winner and votes, or the tie or
+   no-votes note). Reads what is posted when it opens, then
    offers Post to Discord (the announcement and the vote), or, once posted, "Posted to Discord <date>" and Post again
    (replace), which asks first: a replace deletes the bot's old messages, votes included. A press while a request
    runs is ignored; the button keeps its place and shows its spinner, so nothing moves. Every failure the API names
@@ -21,9 +23,17 @@
     {
         <FluentButton Appearance="Appearance.Outline" Size="ButtonSize.Small" Loading="@(_busy || _loading)" OnClick="Post">Post to Discord</FluentButton>
     }
+    @if (CanClose)
+    {
+        <FluentButton Appearance="Appearance.Outline" Size="ButtonSize.Small" Loading="@_closing" OnClick="CloseVote">@CloseText</FluentButton>
+    }
     @if (Status is { } status)
     {
         <span role="status" class="discord-post-status">@status</span>
+    }
+    @if (_post is not null && DiscordVoteText.ResultLine(_post) is { } result)
+    {
+        <span role="status" class="discord-vote-result">@result</span>
     }
     @if (_error is not null)
     {
@@ -38,13 +48,17 @@
 @code {
     public const string ReplaceQuestion =
         "Replace the Discord post? The bot deletes its announcement and vote (with any votes cast) and posts them anew.";
+    public const string CloseText = "Close the vote and pick the winner";
 
     [Parameter, EditorRequired] public Guid EventId { get; set; }
 
     private DiscordPost? _post;
     private string? _error;
     private List<string> _notes = [];
-    private bool _loading = true, _busy, _askReplace, _disposed;
+    private bool _loading = true, _busy, _closing, _askReplace, _disposed;
+
+    // #306: a posted poll whose vote is not closed yet.
+    private bool CanClose => !_askReplace && _post is { PostedAt: not null, PollMessageId.Length: > 0, ClosedAt: null };
 
     // What is posted, in the page's words; null when nothing is.
     private string? Status => _post switch
@@ -80,9 +94,39 @@
         return SendAsync(replace: true);
     }
 
+    // #306: closes the vote and picks the winner. A 409 is a vote closed before (its result is shown), one Discord
+    // is still counting (the button stays), or another close running (its answer has no post, so the panel stays); a
+    // failure keeps what is posted.
+    private async Task CloseVote()
+    {
+        if (_busy || _closing || _loading) return;
+        _closing = true;
+        _error = null;
+        try
+        {
+            var result = await Discord.CloseVoteAsync(EventId);
+            if (_disposed) return;
+            switch (result)
+            {
+                case DiscordPostResult.Stored stored:
+                    _post = stored.Post;
+                    break;
+                case DiscordPostResult.Conflict conflict:
+                    if (conflict.Post is { PostedAt: not null }) _post = conflict.Post;
+                    _error = conflict.Post.Message;
+                    break;
+                case DiscordPostResult.Failed failed:
+                    if (failed.Post is { PostedAt: not null } kept) _post = kept;
+                    _error = failed.Error;
+                    break;
+            }
+        }
+        finally { _closing = false; }
+    }
+
     private async Task SendAsync(bool replace)
     {
-        if (_busy || _loading) return;
+        if (_busy || _closing || _loading) return;
         _busy = true;
         _error = null;
         _notes = [];

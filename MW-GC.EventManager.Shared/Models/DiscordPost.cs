@@ -28,6 +28,51 @@ public sealed class DiscordPost
 
     /// <summary>A plain sentence about the post, for the page to show.</summary>
     public string Message { get; init; } = string.Empty;
+
+    // Closing the vote (#306).
+
+    /// <summary>When the vote was closed; null while it is open.</summary>
+    public DateTimeOffset? ClosedAt { get; init; }
+
+    /// <summary>The Activity the vote picked; null when nobody was picked (no votes, or the Winner was chosen by hand).</summary>
+    public Guid? WinnerActivityId { get; init; }
+
+    /// <summary>The picked Selection as "Game: Activity"; empty when nobody was picked.</summary>
+    public string WinnerName { get; init; } = string.Empty;
+
+    /// <summary>The picked answer's votes.</summary>
+    public int WinnerVotes { get; init; }
+
+    /// <summary>The tie note, or why nobody was picked; empty for a clear winner.</summary>
+    public string ResultNote { get; init; } = string.Empty;
+
+    /// <summary>The result message posted in the poll channel; empty when none was posted.</summary>
+    public string ResultMessageId { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// The wording of a closed vote (#306), shared by the API, which posts and stores it, and the Event's details, which
+/// show <see cref="ResultLine"/>.
+/// </summary>
+public static class DiscordVoteText
+{
+    public const string NobodyVoted = "Nobody voted. Pick the winner by hand.";
+    public const string StillCounting = "Discord is still counting. Try again in a minute.";
+
+    public static string Votes(int count) => count == 1 ? "1 vote" : $"{count} votes";
+
+    public static string Tie(int answers, int votes) =>
+        $"It was a tie between {answers} answers with {Votes(votes)} each, so the winner was drawn at random.";
+
+    /// <summary>The line the page shows for a closed vote; null while the vote is open.</summary>
+    public static string? ResultLine(DiscordPost post)
+    {
+        if (post.ClosedAt is null) return null;
+        var line = post.WinnerName.Length > 0
+            ? $"The vote is closed: {post.WinnerName} wins ({Votes(post.WinnerVotes)})."
+            : "The vote is closed.";
+        return post.ResultNote.Length > 0 ? $"{line} {post.ResultNote}" : line;
+    }
 }
 
 /// <summary>One poll answer: Discord's <c>answer_id</c> and the Activity of the Selection it stands for.</summary>

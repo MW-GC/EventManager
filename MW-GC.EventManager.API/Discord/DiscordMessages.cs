@@ -62,7 +62,29 @@ internal sealed record DiscordMessage(
     [property: JsonPropertyName("channel_id")] string? ChannelId,
     [property: JsonPropertyName("poll")] DiscordPollRead? Poll);
 
-internal sealed record DiscordPollRead([property: JsonPropertyName("answers")] IReadOnlyList<DiscordPollAnswerRead>? Answers);
+internal sealed record DiscordPollRead([property: JsonPropertyName("answers")] IReadOnlyList<DiscordPollAnswerRead>? Answers)
+{
+    /// <summary>When the poll ends (#306). Discord marks it nullable for polls that never end; all polls end today.</summary>
+    [JsonPropertyName("expiry")]
+    public DateTimeOffset? Expiry { get; init; }
+
+    /// <summary>The counts (#306); absent means unknown, not zero. Polls that have ended always carry them.</summary>
+    [JsonPropertyName("results")]
+    public DiscordPollResults? Results { get; init; }
+}
+
+/// <summary>
+/// The poll results object (developers/resources/poll, "Poll Results Object", read 2026-12-20): <c>is_finalized</c> is
+/// true once Discord's final tally after the end is done; an answer with no entry in <c>answer_counts</c> has no votes.
+/// </summary>
+internal sealed record DiscordPollResults(
+    [property: JsonPropertyName("is_finalized")] bool IsFinalized,
+    [property: JsonPropertyName("answer_counts")] IReadOnlyList<DiscordPollAnswerCount>? AnswerCounts);
+
+/// <summary>One answer's votes: <c>id</c> is the answer's <c>answer_id</c>.</summary>
+internal sealed record DiscordPollAnswerCount(
+    [property: JsonPropertyName("id")] int Id,
+    [property: JsonPropertyName("count")] int Count);
 
 /// <summary>A posted poll answer: Discord's <c>answer_id</c> (sent only in responses) and its text.</summary>
 internal sealed record DiscordPollAnswerRead(
@@ -88,4 +110,22 @@ internal sealed partial class DiscordClient
         DiscordIds.IsSnowflake(channelId) && DiscordIds.IsSnowflake(messageId)
             ? SendAsync<DiscordNoContent>(HttpMethod.Delete, $"channels/{channelId}/messages/{messageId}", null, what, ct)
             : Task.FromResult(DiscordResult<DiscordNoContent>.Failed(DiscordFailure.NotFound, $"The {what} is not a Discord id."));
+
+    /// <summary>
+    /// <c>GET /channels/{channel.id}/messages/{message.id}</c> (#306): one message, a poll's expiry and results with it.
+    /// In a server channel the bot needs View Channel and Read Message History there.
+    /// </summary>
+    public Task<DiscordResult<DiscordMessage>> GetMessageAsync(string channelId, string messageId, string what, CancellationToken ct) =>
+        DiscordIds.IsSnowflake(channelId) && DiscordIds.IsSnowflake(messageId)
+            ? SendAsync<DiscordMessage>(HttpMethod.Get, $"channels/{channelId}/messages/{messageId}", null, what, ct)
+            : Task.FromResult(DiscordResult<DiscordMessage>.Failed(DiscordFailure.NotFound, $"The {what} is not a Discord id."));
+
+    /// <summary>
+    /// <c>POST /channels/{channel.id}/polls/{message.id}/expire</c> (#306): ends the bot's own poll at once and returns
+    /// the message. A bot cannot end another user's poll.
+    /// </summary>
+    public Task<DiscordResult<DiscordMessage>> ExpirePollAsync(string channelId, string messageId, CancellationToken ct) =>
+        DiscordIds.IsSnowflake(channelId) && DiscordIds.IsSnowflake(messageId)
+            ? SendAsync<DiscordMessage>(HttpMethod.Post, $"channels/{channelId}/polls/{messageId}/expire", null, "vote", ct)
+            : Task.FromResult(DiscordResult<DiscordMessage>.Failed(DiscordFailure.NotFound, "The vote is not a Discord id."));
 }

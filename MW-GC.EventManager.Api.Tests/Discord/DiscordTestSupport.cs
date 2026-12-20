@@ -93,7 +93,7 @@ internal sealed class FakeDiscord : HttpMessageHandler
     }
 
     /// <summary>Every path the check reads, answered as for a bot with every permission it needs in the saved server.</summary>
-    public FakeDiscord AllGood(ulong channelBits = Bits.AllChannel, ulong guildBits = Bits.ManageEvents)
+    public FakeDiscord AllGood(ulong channelBits = Bits.AllChannel, ulong guildBits = Bits.ManageEvents, ulong pollBits = Bits.AllPoll)
     {
         Json("users/@me", new { id = DiscordIdsForTests.Bot, username = "EventBot" });
         Json($"guilds/{DiscordIdsForTests.Guild}", new { id = DiscordIdsForTests.Guild, name = "Game Club" });
@@ -101,7 +101,7 @@ internal sealed class FakeDiscord : HttpMessageHandler
         Json($"channels/{DiscordIdsForTests.Poll}", new { id = DiscordIdsForTests.Poll, name = "votes", guild_id = DiscordIdsForTests.Guild });
         Json($"guilds/{DiscordIdsForTests.Guild}/permissions/member/{DiscordIdsForTests.Bot}", new { permissions = guildBits.ToString() });
         Json($"channels/{DiscordIdsForTests.Announcement}/permissions/member/{DiscordIdsForTests.Bot}", new { permissions = channelBits.ToString() });
-        Json($"channels/{DiscordIdsForTests.Poll}/permissions/member/{DiscordIdsForTests.Bot}", new { permissions = channelBits.ToString() });
+        Json($"channels/{DiscordIdsForTests.Poll}/permissions/member/{DiscordIdsForTests.Bot}", new { permissions = pollBits.ToString() });
         return this;
     }
 
@@ -138,6 +138,10 @@ internal static class Bits
     public const ulong ManageEvents = 0x200000000;
     public const ulong SendPolls = 0x2000000000000;
     public const ulong AllChannel = ViewChannel | SendMessages | EmbedLinks | SendPolls;
+    public const ulong ReadMessageHistory = 0x10000;
+
+    /// <summary>The poll channel's: the above and Read Message History (#306).</summary>
+    public const ulong AllPoll = AllChannel | ReadMessageHistory;
 }
 
 /// <summary>A token store in memory. <see cref="Failure"/>, when set, is thrown by every call (a vault that is down).</summary>

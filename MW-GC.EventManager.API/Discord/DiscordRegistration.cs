@@ -55,6 +55,11 @@ internal static class DiscordRegistration
             sp.GetRequiredService<TableStore<EventEntity>>(), sp.GetRequiredService<TableStore<DiscordPostEntity>>(),
             sp.GetRequiredService<DiscordSettingsStore>(), sp.GetRequiredService<IBotTokenStore>(), sp.GetRequiredService<DiscordClient>(),
             TimeProvider.System, sp.GetRequiredService<ILogger<DiscordPostService>>()));
+        // Closing the vote (#306): one service for the button's route and its timer. Random.Shared breaks ties.
+        services.AddTransient(sp => new DiscordVoteService(
+            sp.GetRequiredService<TableStore<EventEntity>>(), sp.GetRequiredService<TableStore<DiscordPostEntity>>(),
+            sp.GetRequiredService<IBotTokenStore>(), sp.GetRequiredService<DiscordClient>(), TimeProvider.System, Random.Shared,
+            sp.GetRequiredService<ILogger<DiscordVoteService>>()));
         return services;
     }
 

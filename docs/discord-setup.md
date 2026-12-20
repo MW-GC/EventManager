@@ -2,8 +2,8 @@
 
 Event Manager talks to Discord through a bot of its own. This page explains how
 to make that bot, invite it to your server and connect it on the Settings page.
-It covers the settings, the token and a connection check (#304), and posting an
-Event's announcement and vote (#305). Closing the vote comes later.
+It covers the settings, the token and a connection check (#304), posting an
+Event's announcement and vote (#305), and closing the vote (#306).
 
 ## 1. Create the application and the bot
 
@@ -33,20 +33,23 @@ permissions reference (https://docs.discord.com/developers/topics/permissions):
 | Send Messages (`SEND_MESSAGES`) | `0x800` (1 << 11) | both channels | to post the announcement |
 | Embed Links (`EMBED_LINKS`) | `0x4000` (1 << 14) | both channels | so links in a post show a preview |
 | Send Polls (`SEND_POLLS`) | `0x2000000000000` (1 << 49) | both channels | to post the vote |
+| Read Message History (`READ_MESSAGE_HISTORY`) | `0x10000` (1 << 16) | the poll channel | to read the vote's results when it closes |
 | Manage Events (`MANAGE_EVENTS`) | `0x200000000` (1 << 33) | the server | to edit the server's scheduled events |
 
-Added together these come to `562958543375360`, the number the invite link
-below uses.
+Added together these come to `562958543440896`, the number the invite link
+below uses. A bot invited before Read Message History was added (with
+`562958543375360`) needs it given by hand: in the poll channel's **Edit
+Channel**, **Permissions**, or on the bot's role.
 
 ## 4. Invite the bot to your server
 
 In the Developer Portal open **OAuth2**, then **URL Generator**. Tick the `bot`
-scope, then the five permissions above, and open the generated link. Or build
+scope, then the six permissions above, and open the generated link. Or build
 the link yourself, with your application id (on the **General Information** page)
 in place of `APPLICATION_ID`:
 
 ```text
-https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot&permissions=562958543375360
+https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot&permissions=562958543440896
 ```
 
 Pick your server and choose **Authorize**. You need the Manage Server
@@ -79,7 +82,8 @@ settings applied). When Discord does not give an answer, the step says the
 permissions could not be verified and lists what to check by hand.
 
 **Automation** is off until you turn it on. See "Posting an Event" below for what
-it does.
+it does. **Close votes automatically** is off until you turn it on too. See
+"Closing the vote" below.
 
 ## Where the token is kept
 
@@ -99,7 +103,7 @@ it does.
   is for development only, and the API logs a warning the first time it uses
   that table.
 
-The server and channel ids and the Automation switch are kept in the
+The server and channel ids and the two switches are kept in the
 `DiscordSettings` table. They are not secret.
 
 ## Posting an Event
@@ -161,14 +165,53 @@ is missing. There is no limit on these tries and no pause between them. A post
 that someone is posting at that moment is left alone. Events never tried come
 first in each check, so posts that keep failing never hold up a new Event.
 
+### Closing the vote
+
+Once an Event's vote is posted, its **Details** offer **Close the vote and pick
+the winner**. It ends the poll in Discord at once if it is still running, reads
+the count and sets the Event's Winner:
+
+- The answer with the most votes wins. Votes are counted by Discord's answer ids
+  against the answers stored when the vote was posted, never by their text.
+- A tie is drawn at random among the tied answers, and the result says so.
+- When nobody voted, nobody is picked and the Event keeps its Selections. The
+  details say "Nobody voted. Pick the winner by hand."
+- Discord makes its final count just after a poll ends. Until it is done the
+  details say "Discord is still counting. Try again in a minute." and nothing is
+  picked.
+
+The bot then posts one message in the poll channel, such as "The vote for Game
+night is closed: Kart: Grand Prix wins (3 votes).", and the details show the
+result. A vote is closed once: closing it again only shows the stored result. If
+the Event already has a Winner, its vote is not used. If someone picks a Winner
+by hand while the vote is closing, that Winner stays and no message is posted.
+
+A close that stops halfway (Discord or storage failing) is finished by the next
+close, always with the same winner. If the result message was posted but not
+stored, a close within Discord's nonce window (a few minutes) still gives one
+message; a later one, such as the next automatic check, can post it a second
+time, and you can delete the extra one in Discord.
+
+**Close votes automatically** (Settings) checks every 15 minutes, in UTC. It
+closes every vote whose poll Discord has ended (24 hours before the Event
+starts), soonest Event first, at most 5 in one check, through the same close as
+the button. It never ends a poll early, and does nothing to an Event that has
+started. A vote Discord is still counting is tried again in the next check; one
+that ended with no votes is not.
+
+Reading the count needs **Read Message History** in the poll channel. The
+connection check names it when it is missing.
+
 ### Where the posts are kept
 
 What was posted for each Event (the channel and message ids, when it was posted,
-and which poll answer stands for which Activity, for closing the vote later) is
-kept in the `DiscordPosts` table, one row per Event, apart from the Event itself
-(ADR 0001). The table is created the first time it is used; nothing needs to be
-set up. Deleting an Event deletes its row, but **not** its messages in Discord:
-delete those by hand if you want them gone.
+which poll answer stands for which Activity, and once the vote is closed, when,
+what it picked and the result message's id) is kept in the `DiscordPosts`
+table, one row per Event, apart from the Event itself (ADR 0001). Closing the
+vote writes only the Event's Winner on the Event itself. The table is created
+the first time it is used; nothing needs to be set up. Deleting an Event deletes
+its row, but **not** its messages in Discord: delete those by hand if you want
+them gone.
 
 ### Running against a fake Discord (development only)
 
@@ -179,8 +222,10 @@ it is ignored, so an app in Azure can never send the bot token to another host.
 
 ## What this part does not do
 
-- It does not close a vote, pick a winner or rename a scheduled event.
+- It does not rename the Discord scheduled event to the winning Activity: the
+  result is posted as a message in the poll channel instead.
 - It never deletes Discord messages on its own: only **Post again (replace)**
-  does.
+  does. A replace deletes the vote, and with it the closed result stored for it
+  (the result message itself stays in Discord).
 
-Those come in the next parts of the Discord work (#306, #307).
+The scheduled-event part comes with the next part of the Discord work (#307).

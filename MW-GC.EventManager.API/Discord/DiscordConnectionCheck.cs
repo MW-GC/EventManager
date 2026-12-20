@@ -20,6 +20,9 @@ internal static class DiscordPermissionBits
     /// <summary><c>EMBED_LINKS</c>, <c>0x4000</c> (1 &lt;&lt; 14).</summary>
     public const ulong EmbedLinks = 1UL << 14;
 
+    /// <summary><c>READ_MESSAGE_HISTORY</c>, <c>0x10000</c> (1 &lt;&lt; 16): Get Channel Message needs it (#306).</summary>
+    public const ulong ReadMessageHistory = 1UL << 16;
+
     /// <summary><c>MANAGE_EVENTS</c>, <c>0x200000000</c> (1 &lt;&lt; 33): edit and delete scheduled events made by anyone.</summary>
     public const ulong ManageEvents = 1UL << 33;
 
@@ -31,6 +34,12 @@ internal static class DiscordPermissionBits
     [
         ("View Channel", ViewChannel), ("Send Messages", SendMessages), ("Send Polls", SendPolls), ("Embed Links", EmbedLinks),
     ];
+
+    /// <summary>
+    /// What the bot needs in the poll channel: the above, and Read Message History to read the vote's results when it
+    /// closes the vote (#306; Get Channel Message needs View Channel and Read Message History).
+    /// </summary>
+    public static readonly (string Name, ulong Bit)[] PollChannel = [.. Channel, ("Read Message History", ReadMessageHistory)];
 
     /// <summary>What the bot needs on the server.</summary>
     public static readonly (string Name, ulong Bit)[] Guild = [("Manage Events", ManageEvents)];
@@ -86,7 +95,7 @@ internal sealed class DiscordConnectionCheck(DiscordClient discord, IBotTokenSto
             () => discord.GetGuildPermissionsAsync(settings.GuildId, bot!.Id, ct), "server"));
         steps.Add(await Permissions(AnnouncementPermissions, bot, announcement is not null, DiscordPermissionBits.Channel,
             () => discord.GetChannelPermissionsAsync(settings.AnnouncementChannelId, bot!.Id, ct), "announcement channel"));
-        steps.Add(await Permissions(PollPermissions, bot, poll is not null, DiscordPermissionBits.Channel,
+        steps.Add(await Permissions(PollPermissions, bot, poll is not null, DiscordPermissionBits.PollChannel,
             () => discord.GetChannelPermissionsAsync(settings.PollChannelId, bot!.Id, ct), "poll channel"));
         return steps;
     }

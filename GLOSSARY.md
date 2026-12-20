@@ -64,7 +64,9 @@ uses a different Game.
 **Winner**:
 The Selection that won the Event, identified by its Activity because a Game can
 appear in more than one Selection. An Event with exactly one Selection has that
-Selection as its Winner.
+Selection as its Winner. Closing the Event's Discord vote sets it to the answer
+with the most votes (a tie drawn at random), unless a Winner was already chosen
+by hand; when nobody voted, no Winner is set.
 _Avoid_: winning game
 
 **Event metrics**:
