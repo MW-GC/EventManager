@@ -10,11 +10,15 @@ namespace MW_GC.EventManager.API.Functions;
 /// <summary>
 /// Automation (#305): every 15 minutes, posts the Events that are due through the same
 /// <see cref="DiscordPostService.PostAsync"/> the button calls. A timer trigger with no HTTP surface. It does nothing
-/// unless Automation is on and a token and both channels are saved. An Event is due when it has no
-/// <c>DiscordPosts</c> row, has at least one Selection, and starts between <see cref="DiscordPostRules.MinimumLeadHours"/>
-/// hours and <see cref="DiscordPostRules.AutomationWindowDays"/> days from now. At most
-/// <see cref="DiscordPostRules.AutomationMaxPerRun"/> are posted per run, soonest first, so a backlog cannot flood the
-/// channel. Every skipped or failed post is logged with the Event id and the reason, never with token text.
+/// unless Automation is on and a token and both channels are saved. An Event is due when it has at least one Selection,
+/// starts between <see cref="DiscordPostRules.MinimumLeadHours"/> hours and
+/// <see cref="DiscordPostRules.AutomationWindowDays"/> days from now, and either has no <c>DiscordPosts</c> row or has
+/// an incomplete one (<c>PostedAt</c> null) that nobody holds (no claim, or one older than
+/// <see cref="DiscordPostService.StaleClaimAge"/>). Such a retry posts only what is missing, every run while the Event
+/// is in the window: there is no attempt counter and no back-off. A finished row is never touched. At most
+/// <see cref="DiscordPostRules.AutomationMaxPerRun"/> are posted per run, Events with no row first, then retries, each
+/// soonest first, so a backlog cannot flood the channel. Every skipped or failed post is logged with the Event id and
+/// the reason, never with token text.
 /// </summary>
 internal sealed class DiscordPostTimerFunctions(
     DiscordSettingsStore settings,
@@ -54,10 +58,13 @@ internal sealed class DiscordPostTimerFunctions(
             // The Events first, then the posts: an Event posted by the button between the two reads has its row in the
             // second read and is skipped. Either way the post's claim stops a double post.
             var all = await events.GetAllAsync(ct);
-            var posted = (await posts.GetAllAsync(ct)).Select(p => p.Id).ToHashSet();
-            var due = new List<EventEntity>();
-            foreach (var e in all.Where(e => !posted.Contains(e.Id)))
+            var rows = (await posts.GetAllAsync(ct)).ToDictionary(p => p.Id);
+            var due = new List<(EventEntity Event, bool Retry)>();
+            foreach (var e in all)
             {
+                var row = rows.GetValueOrDefault(e.Id);
+                // A finished post is never touched; a claimed one has a caller working on it right now.
+                if (row is not null && (row.PostedAt is not null || IsClaimed(row, now))) continue;
                 var lead = e.Date - now;
                 if (lead <= TimeSpan.Zero) continue;
                 if (lead > AutomationWindow) continue;
@@ -66,11 +73,15 @@ internal sealed class DiscordPostTimerFunctions(
                 else if (e.Selections.Count == 0)
                     logger.LogInformation("Discord Automation skipped Event {EventId}: its Selections are not rolled yet.", e.Id);
                 else
-                    due.Add(e);
+                    due.Add((e, row is not null));
             }
 
             var count = 0;
-            foreach (var e in due.OrderBy(e => e.Date).Take(DiscordPostRules.AutomationMaxPerRun))
+            // Events never tried come before retries of incomplete posts, each group soonest first: a retry has no
+            // attempt counter or back-off, so without this five Events that keep failing would fill every run and
+            // starve a fresh Event of its post.
+            var batch = due.OrderBy(d => d.Retry).ThenBy(d => d.Event.Date).Take(DiscordPostRules.AutomationMaxPerRun).Select(d => d.Event);
+            foreach (var e in batch)
             {
                 var outcome = await service.PostAsync(e.Id, replace: false, ct);
                 if (outcome.Result == DiscordPostResult.Posted) count++;
@@ -88,6 +99,10 @@ internal sealed class DiscordPostTimerFunctions(
             return 0;
         }
     }
+
+    // The service's own rule: a claim younger than StaleClaimAge belongs to a caller still posting.
+    private static bool IsClaimed(DiscordPostEntity row, DateTimeOffset now) =>
+        row.ClaimedAt is { } at && now - at < DiscordPostService.StaleClaimAge;
 
     // Why this run does nothing, or null when it may post.
     private async Task<string?> WhyNotAsync(CancellationToken ct)
