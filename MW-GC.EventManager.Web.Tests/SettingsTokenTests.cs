@@ -126,7 +126,7 @@ public sealed class SettingsTokenTests : SettingsPageFixture
     }
 
     [TestMethod]
-    public async Task TheClientSendsEachCallToItsRoute()
+    public async Task TheClient_SendsEachCallToItsRoute()
     {
         var recorder = new StubApiHandler();
         var client = new DiscordSettingsClient(recorder.Client());

@@ -126,7 +126,7 @@ public sealed class SeriesRaceTests
     }
 
     [TestMethod]
-    public async Task A_repeated_create_reads_the_Occurrences_before_the_Series_so_a_cancel_in_flight_is_not_made_again()
+    public async Task ARepeatedCreate_ReadsTheOccurrencesBeforeTheSeries_SoACancelInFlightIsNotMadeAgain()
     {
         var key = Guid.NewGuid();
         var (id, _, _) = await h.CreateAsync(key: key);

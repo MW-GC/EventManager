@@ -8,6 +8,8 @@ An Activity's old single text becomes its first Comment through a conversion tha
 
 Amended 2026-11-26: the conversion was removed in #247. Stored data was left as it was, the marker row included, and the API no longer turns an Activity row's old text into a Comment.
 
+Amended 2026-12-20: #305 and #306 added a third table on the same rule, `DiscordPosts`, one row per Event keyed by the Event id. It holds the Discord channel and message ids of the Event's announcement, poll and result message, the poll's answer map, the post's claim, and once the vote is closed, its pick. Every path that removes an Event removes its row: the Event delete (`DELETE /api/events/{id}`, a retried one included), and every Occurrence a Series cancel or a Series edit (either scope) deletes (`SeriesOccurrences.DeleteOneAsync`); a post that finds its Event deleted after it claimed the row deletes that row too. The messages in Discord are not deleted.
+
 Activity performance is computed in the browser, by the same code that builds the Stats page, from the Events, Event metrics and Like counts, and is not stored. There is no server route for it. Table Storage has no transactions across tables, so a stored copy would drift from the Events it summarises. If reads get slow, a stored copy can be added behind a read route without changing the pages.
 
 ## Considered Options

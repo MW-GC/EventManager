@@ -58,7 +58,7 @@ public sealed class SeriesTimerFunctionTests
     }
 
     [TestMethod]
-    public async Task A_past_due_run_logs_that_it_is_past_due_at_Information()
+    public async Task APastDueRun_LogsThatItIsPastDue_AtInformation()
     {
         var h = new SeriesHarness();
         var (id, _, _) = await h.CreateAsync();
@@ -75,7 +75,7 @@ public sealed class SeriesTimerFunctionTests
     }
 
     [TestMethod]
-    public async Task An_on_time_run_logs_nothing_about_being_past_due()
+    public async Task AnOnTimeRun_LogsNothingAboutBeingPastDue()
     {
         var h = new SeriesHarness();
         await h.CreateAsync();

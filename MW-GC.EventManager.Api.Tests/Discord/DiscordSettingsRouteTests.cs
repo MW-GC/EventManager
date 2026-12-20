@@ -48,7 +48,7 @@ public sealed class DiscordSettingsRouteTests
     }
 
     [TestMethod]
-    public void AutomationIsOffInANewSettingsObject()
+    public void ANewSettingsObject_HasAutomationOff()
     {
         Assert.IsFalse(new DiscordSettings().AutomationEnabled);
         Assert.IsFalse(new DiscordSettingsEntity().AutomationEnabled);
@@ -184,7 +184,7 @@ public sealed class DiscordSettingsRouteTests
     }
 
     [TestMethod]
-    public async Task TheGetReportsTheTokenStatus()
+    public async Task TheGet_ReportsTheTokenStatus()
     {
         Assert.AreEqual(DiscordTokenStatus.NotSet, ApiResults.Value<DiscordSettings>(await h.Api.GetSettings(TestRequests.Empty(), Ct)).TokenStatus);
         h.Tokens.Token = Token;

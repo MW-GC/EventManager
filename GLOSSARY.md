@@ -191,15 +191,17 @@ no Selections, which the API accepts for an Occurrence.
 
 ## Storage
 
-Every Game, Activity, Theme, Holiday, Event, Comment, Series and Event metrics row
-carries an `eTag`, and the API refuses with 409 a save or delete that sends it back as
-`If-Match` after someone else saved. The header is optional, so the guard holds only
-where the Web sends it. It does for an Event's edit and delete, a Comment's edit and
-delete, an Event's metrics save and a Series edit: two admins cannot silently overwrite
-each other there. The Library pages (Games, Activities, Themes, Holidays) send none, so
-there the last save wins; a Series cancel sends none either. An edit never brings back
-an item that was deleted in the meantime (404); an Event's metrics save is the one write
-that creates its row when none is stored. See `docs/api-validation.md`.
+Every Game, Activity, Theme, Holiday, Event, Comment, Series and Event metrics row,
+and the Discord settings row, carries an `eTag`, and the API refuses with 409 a save or
+delete that sends it back as `If-Match` after someone else saved. The header is optional,
+so the guard holds only where the Web sends it. It does for an Event's edit and delete, a
+Comment's edit and delete, an Event's metrics save, a Series edit and a save of the
+Discord settings on the Settings page: two admins cannot silently overwrite each other
+there. The Library pages (Games, Activities, Themes, Holidays) send none, so there the
+last save wins; a Series cancel sends none either. An edit never brings back an item that
+was deleted in the meantime (404); an Event's metrics save and the first save of the
+Discord settings are the writes that create their row when none is stored. See
+`docs/api-validation.md`.
 
 An Event keeps its Selections as one JSON value. When that value is too long for a
 single Table Storage property it is stored in numbered chunks (`Selections`,

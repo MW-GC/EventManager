@@ -53,6 +53,14 @@ again.`, and the run then ends with one Error line instead of its usual summary:
 Series failed: {FailedIds}.` Set an alert on that line where the Function App's
 logs go (Application Insights, when configured).
 
+Two more timers, `PostDueEventsToDiscord` and `CloseDueDiscordVotes`, run every
+15 minutes in UTC (`0 */15 * * * *`) and do nothing until their switch
+(**Automation**, **Close votes automatically**) is turned on on the Settings page.
+The Discord bot token is kept in Key Vault: set the `EM_KEYVAULT_URI` app setting
+to the vault's address, and give the Function App's managed identity the **Key
+Vault Secrets Officer** role on that vault. The steps are in
+[Discord setup](docs/discord-setup.md).
+
 ## Prerequisites and setup
 
 Install the .NET 10 SDK. For the full local app, also install Azure Functions
@@ -139,8 +147,9 @@ Package restore requires access to NuGet or a populated local package cache.
 
 ### Storage tests (Azurite)
 
-Two API tests (`StorageQueryAzuriteTests`) run against real Table Storage
-instead of the in-memory tables. They are reported as skipped (inconclusive)
+Four API tests (two in `StorageQueryAzuriteTests`, two in
+`DiscordStoreAzuriteTests`) run against real Table Storage instead of the
+in-memory tables. They are reported as skipped (inconclusive)
 unless `EM_AZURITE_CONNECTION` is set to an Azurite connection string, so the
 solution-wide `dotnet test` needs no emulator. A blank value counts as unset.
 Each test deletes the rows it seeded.
@@ -202,7 +211,8 @@ against the local emulator, never against a deployed Static Web App.
 - [Customized event create retries](docs/event-create-retries.md) — moved;
   points to the idempotent creates guide.
 - [Discord setup](docs/discord-setup.md) — create the bot, invite it, and
-  connect it on the Settings page (token, ids, connection check).
+  connect it on the Settings page (token, ids, connection check), and how
+  Events are posted and their votes closed, by hand or automatically.
 - Agent guides: [issue tracker](docs/agents/issue-tracker.md),
   [triage labels](docs/agents/triage-labels.md) and
   [domain docs](docs/agents/domain.md).

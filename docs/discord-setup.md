@@ -85,6 +85,13 @@ permissions could not be verified and lists what to check by hand.
 it does. **Close votes automatically** is off until you turn it on too. See
 "Closing the vote" below.
 
+To switch every Discord button and timer off at once, **Clear** the bot token
+(step 2). **Post to Discord**, **Post again (replace)** and **Close the vote and
+pick the winner** then refuse with "No bot token is stored. Save it on the
+Settings page first." and send nothing (an Event already posted, or a vote
+already closed, still gets its stored answer), and **Automation** and **Close
+votes automatically** do nothing. The two switches keep their setting.
+
 ## Where the token is kept
 
 - **In Azure**: in Key Vault, as the secret `discord-bot-token`, when the
@@ -127,6 +134,9 @@ A closer one gets nothing, not even the announcement, and the page says how
 close it is. One 793 hours (just over 33 days) or more away gets nothing yet:
 post it later.
 
+The vote's end is fixed when the poll is posted: moving the Event's date
+afterwards does not move the end of the poll.
+
 An Event with fewer than 2 Selections, or whose Winner is already chosen, gets
 the announcement only, at any time before it starts, and the page says why.
 
@@ -136,18 +146,28 @@ the bot's announcement and vote (votes already cast are lost) and then posts
 both anew. When a message cannot be deleted, nothing new is posted. A message
 someone already deleted by hand counts as deleted.
 
-No Event is posted twice. Two presses, two admins, or the button and Automation
-at the same moment still give one post: the second one is told the Event is
-already posted, or is being posted. When the vote fails after the announcement
-was posted, the announcement stays. The next **Post to Discord** posts only the
-vote.
+A double click, two admins, or the button and Automation at the same moment
+still give one post: the first one claims the Event's post, and the second one
+is told the Event is already posted, or is being posted. When the vote fails
+after the announcement was posted, the announcement stays. The next **Post to
+Discord** posts only the vote.
+
+A post that stopped after Discord created a message but before its id was
+stored (the app crashing, for example) is finished by the next post, which
+sends that message again. Within Discord's nonce window (a few minutes) Discord
+returns the first message instead. After a crash, though, the claim holds the
+post for 5 minutes, and a repeat after the nonce window can post the
+announcement or the poll a second time. Votes cast on the orphaned poll are not
+counted, and you can delete the extra message in Discord.
 
 No post can ping anyone. Every message is sent with Discord's mentions turned
 off, so a name containing `@everyone` or a user mention notifies nobody.
 
 The bot uses **Send Messages** and **Send Polls** (with **View Channel**) in
-each channel. The connection check names any of them that is missing. Deleting
-its own messages needs no extra permission.
+each channel. The connection check also requires **Embed Links** in both
+channels, so links in a post show a preview, and **Manage Events** on the
+server, to edit the server's scheduled events (a later part, #307). It names any
+of them that is missing. Deleting its own messages needs no extra permission.
 
 ### Automation
 
